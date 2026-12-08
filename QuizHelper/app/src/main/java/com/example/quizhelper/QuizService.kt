@@ -1,0 +1,320 @@
+package com.example.quizhelper
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+class QuizService : AccessibilityService() {
+
+    class N(
+        val cls: String,
+        val text: String,
+        val desc: String,
+        val r: Rect,
+        val clickable: Boolean,
+        val node: AccessibilityNodeInfo
+    )
+
+    companion object {
+        const val PKG = "com.quiz.earn.money.game"
+        const val GUARD_MS = 5000L      // same sawal par dobara tap se pehle
+        const val CGUARD_MS = 2000L     // Collect button dobara dabane se pehle
+        const val AD_WAIT_MS = 1000L    // ad dikhne ke kitni der baad Close try kare
+        
+        const val AD_MAX = 60
+        val AD_LABELS = setOf(
+            "close", "close ad", "skip", "skip ad", "skip ads", "skip video",
+            "x", "×", "✕", "✖", "छोड़ें", "बंद करें"
+        )
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val loop = object : Runnable {
+        override fun run() {
+            try {
+                tick()
+            } catch (e: Exception) {
+                Logger.add("error: " + e.message)
+            }
+            handler.postDelayed(this, 400)
+        }
+    }
+
+    private var lastClass = ""
+    private var lastQ = ""
+    private var lastTap = 0L
+    private var lastCollect = 0L
+    private var adSeen = 0L
+    private var adTries = 0
+    private var lastAdTry = 0L
+    private var lastAdTime = 0L
+    private var backs = 0
+    private var wasAd = false
+    private var answersRaw = "\u0000"
+    private var answers: Map<String, String> = HashMap()
+    private var debugSaved = false
+    private var blockLogged = false
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        handler.removeCallbacks(loop)
+        handler.post(loop)
+        Logger.add("service chalu")
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(loop)
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.packageName?.toString() == PKG
+        ) {
+            lastClass = event.className?.toString() ?: ""
+        }
+    }
+
+    // ---------- screen padhna ----------
+    private fun collect(node: AccessibilityNodeInfo, out: MutableList<N>, depth: Int) {
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        out.add(
+            N(
+                node.className?.toString() ?: "",
+                (node.text?.toString() ?: "").replace("\n", " "),
+                (node.contentDescription?.toString() ?: "").replace("\n", " "),
+                r,
+                node.isClickable,
+                node
+            )
+        )
+        if (depth > 40) return
+        for (i in 0 until node.childCount) {
+            val c = node.getChild(i) ?: continue
+            collect(c, out, depth + 1)
+        }
+    }
+
+    // ---------- tap ----------
+    private fun tapXY(x: Int, y: Int) {
+        val p = Path()
+        p.moveTo(x.toFloat(), y.toFloat())
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p, 0L, 50L))
+            .build()
+        dispatchGesture(g, null, null)
+    }
+
+    private fun clickNode(n: N) {
+        if (n.clickable && n.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+        tapXY(n.r.centerX(), n.r.centerY())
+    }
+
+    private fun back() {
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    // ---------- main loop ----------
+    private fun tick() {
+        val dAt = Store.dumpAt(this)
+        if (dAt > 0L && System.currentTimeMillis() >= dAt) {
+            Store.setDumpAt(this, 0L)
+            val rt = rootInActiveWindow
+            if (rt != null) {
+                val l = ArrayList<N>()
+                collect(rt, l, 0)
+                val sb = StringBuilder()
+                sb.append("package: ").append(rt.packageName).append("  window: ").append(lastClass).append("\n")
+                var c = 0
+                for (n in l) {
+                    if (c >= 150) break
+                    val cls = n.cls.substringAfterLast('.')
+                    var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
+                    if (line.length > 160) line = line.substring(0, 160)
+                    sb.append(line).append("\n")
+                    c++
+                }
+                Store.setScreen(this, sb.toString())
+                Logger.add("screen dump save ho gaya ($c elements)")
+            }
+        }
+        if (!Store.enabled(this)) return
+        Update.check(this, 300000L)
+        if (Update.blocked(this)) {
+            if (!blockLogged) {
+                blockLogged = true
+                Logger.add("You need to update your application - naya APK install karo")
+            }
+            return
+        }
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: ""
+        val now = SystemClock.elapsedRealtime()
+
+        if (pkg != PKG) {
+            wasAd = false
+            // ad par galti se click ho gaya to Play Store/Chrome khulta hai: Back se wapas
+            if ((pkg == "com.android.vending" || pkg == "com.android.chrome") &&
+                now - lastAdTime < 20000L && backs < 3
+            ) {
+                backs++
+                back()
+                Logger.add("ad ke baad Play Store/Chrome khula, Back dabaya ($backs)")
+            }
+            return
+        }
+
+        val nodes = ArrayList<N>()
+        collect(root, nodes, 0)
+        val dm = resources.displayMetrics
+        val sc = dm.widthPixels / 1080f
+
+        // Collect Gem & Continue
+        for (n in nodes) {
+            if (n.cls.endsWith("Button") && n.text.startsWith("Collect Gem")) {
+                lastClass = ""
+                wasAd = false
+                if (now - lastCollect >= CGUARD_MS) {
+                    lastCollect = now
+                    tapXY(n.r.centerX(), n.r.centerY())
+                    Logger.add("Collect Gem & Continue dabaya")
+                }
+                return
+            }
+        }
+
+        // Sawal + options
+        var q = ""
+        val opts = ArrayList<Opt>()
+        for (n in nodes) {
+            if (n.cls.endsWith("Button")) {
+                val t = n.text
+                if (t.length >= 3 && t[0] in 'A'..'D' && t[1] == ' ') {
+                    opts.add(Opt(t.substring(0, 1), t.substring(2), n.r.centerX(), n.r.centerY()))
+                }
+            } else if (n.cls.endsWith("TextView")) {
+                if (q.isEmpty() && n.text.isNotEmpty() &&
+                    n.r.top >= 430 * sc && n.r.top < 640 * sc && n.r.left < 200 * sc
+                ) {
+                    q = n.text
+                }
+            }
+        }
+        if (q.isNotEmpty() && opts.isNotEmpty()) {
+            lastClass = ""
+            wasAd = false
+            answerStep(q, opts, now)
+            return
+        }
+
+        // Ad
+        if (lastClass.contains("AdActivity")) {
+            lastAdTime = now
+            adStep(nodes, now, sc, dm.widthPixels, dm.heightPixels)
+        } else {
+            wasAd = false
+        }
+    }
+
+    private fun answerStep(q: String, opts: List<Opt>, now: Long) {
+        if (q == lastQ && now - lastTap < GUARD_MS) return
+        val raw = Store.answers(this)
+        if (raw != answersRaw) {
+            answersRaw = raw
+            answers = Logic.parseAnswers(raw)
+        }
+        var ans: String? = answers[Logic.norm(q)]
+        if (ans == null) ans = Logic.calc(q)
+        if (ans == null) {
+            Store.addUnknown(this, q)
+            Logger.add("jawab nahi pata: $q")
+            lastQ = q
+            lastTap = now + 52000L
+            return
+        }
+        val pick = Logic.pick(ans, opts)
+        lastQ = q
+        lastTap = now
+        if (pick == null) {
+            Logger.add("options mein jawab nahi mila: $q (jawab: $ans)")
+            lastTap = now + 52000L
+            return
+        }
+        tapXY(pick.cx, pick.cy)
+        Logger.add("sawal: $q -> ${pick.letter} ($ans)")
+    }
+
+    private fun adStep(nodes: List<N>, now: Long, sc: Float, w: Int, h: Int) {
+        if (!wasAd) {
+            wasAd = true
+            adSeen = now
+            adTries = 0
+            lastAdTry = 0L
+            backs = 0
+            debugSaved = false
+            Logger.add("ad mila")
+        }
+        if (now - adSeen < AD_WAIT_MS || adTries >= AD_MAX) return
+        if (now - lastAdTry < 1500L) return
+        lastAdTry = now
+        adTries++
+
+        var label: N? = null
+        var corner: N? = null
+        for (n in nodes) {
+            val bw = n.r.width()
+            val bh = n.r.height()
+            if (bw <= 0 || bh <= 0) continue
+            if (n.r.right <= 0 || n.r.left >= w || n.r.bottom <= 0 || n.r.top >= h) continue
+            if (label == null) {
+                val t = n.text.trim().lowercase()
+                val d = n.desc.trim().lowercase()
+                if ((t.isNotEmpty() && AD_LABELS.contains(t)) || (d.isNotEmpty() && AD_LABELS.contains(d))) {
+                    label = n
+                }
+            }
+            if (corner == null &&
+                n.r.top < 400 * sc &&
+                bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
+                (n.r.left < 350 * sc || n.r.right > 730 * sc)
+            ) {
+                corner = n
+            }
+        }
+        val target = label ?: corner
+        if (target != null) {
+            tapXY(target.r.centerX(), target.r.centerY())
+            val kind = if (label != null) "label" else "icon"
+            Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
+        } else {
+            Logger.add("ad: Close/Skip button nahi mila ($adTries) - Back dabaya")
+            if (!debugSaved) {
+                debugSaved = true
+                saveDebug(nodes)
+            }
+            back()
+        }
+    }
+
+    private fun saveDebug(nodes: List<N>) {
+        val sb = StringBuilder()
+        var c = 0
+        for (n in nodes) {
+            if (c >= 60) break
+            val cls = n.cls.substringAfterLast('.')
+            sb.append("[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc}\n")
+            c++
+        }
+        Store.setDebug(this, sb.toString())
+    }
+}
