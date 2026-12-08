@@ -11,8 +11,13 @@ android {
         applicationId = "com.example.quizhelper"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
+        versionCode = (project.findProperty("buildNum") as String?)?.toIntOrNull() ?: 1
         versionName = "1.0"
+        buildConfigField("String", "REPO", "\"" + (project.findProperty("repoName") ?: "") + "\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

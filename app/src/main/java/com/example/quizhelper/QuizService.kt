@@ -59,6 +59,7 @@ class QuizService : AccessibilityService() {
     private var answersRaw = "\u0000"
     private var answers: Map<String, String> = HashMap()
     private var debugSaved = false
+    private var blockLogged = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -125,7 +126,37 @@ class QuizService : AccessibilityService() {
 
     // ---------- main loop ----------
     private fun tick() {
+        val dAt = Store.dumpAt(this)
+        if (dAt > 0L && System.currentTimeMillis() >= dAt) {
+            Store.setDumpAt(this, 0L)
+            val rt = rootInActiveWindow
+            if (rt != null) {
+                val l = ArrayList<N>()
+                collect(rt, l, 0)
+                val sb = StringBuilder()
+                sb.append("package: ").append(rt.packageName).append("  window: ").append(lastClass).append("\n")
+                var c = 0
+                for (n in l) {
+                    if (c >= 150) break
+                    val cls = n.cls.substringAfterLast('.')
+                    var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
+                    if (line.length > 160) line = line.substring(0, 160)
+                    sb.append(line).append("\n")
+                    c++
+                }
+                Store.setScreen(this, sb.toString())
+                Logger.add("screen dump save ho gaya ($c elements)")
+            }
+        }
         if (!Store.enabled(this)) return
+        Update.check(this, 300000L)
+        if (Update.blocked(this)) {
+            if (!blockLogged) {
+                blockLogged = true
+                Logger.add("You need to update your application - naya APK install karo")
+            }
+            return
+        }
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: ""
         val now = SystemClock.elapsedRealtime()

@@ -19,6 +19,14 @@ object Store {
         setUnknown(c, cur + q + "\n")
     }
 
+    fun dumpAt(c: Context): Long = p(c).getLong("dumpAt", 0L)
+    fun setDumpAt(c: Context, v: Long) { p(c).edit().putLong("dumpAt", v).apply() }
+    fun screen(c: Context): String = p(c).getString("screen", "") ?: ""
+    fun setScreen(c: Context, v: String) { p(c).edit().putString("screen", v).apply() }
+
+    fun latest(c: Context): Int = p(c).getInt("latest", 0)
+    fun setLatest(c: Context, v: Int) { p(c).edit().putInt("latest", v).apply() }
+
     fun debug(c: Context): String = p(c).getString("debug", "") ?: ""
     fun setDebug(c: Context, v: String) { p(c).edit().putString("debug", v).apply() }
 }

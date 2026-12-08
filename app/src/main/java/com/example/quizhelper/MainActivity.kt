@@ -8,6 +8,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -23,14 +24,23 @@ class MainActivity : Activity() {
     private lateinit var log: TextView
     private lateinit var unknown: TextView
     private lateinit var debug: TextView
+    private lateinit var banner: TextView
+    private lateinit var screen: TextView
+    private lateinit var updateBtn: Button
+    private lateinit var content: ScrollView
     private lateinit var answers: EditText
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
+            val blocked = Update.blocked(this@MainActivity)
+            banner.visibility = if (blocked) View.VISIBLE else View.GONE
+            updateBtn.visibility = if (blocked) View.VISIBLE else View.GONE
+            content.visibility = if (blocked) View.GONE else View.VISIBLE
             status.text = if (serviceOn()) "Service: CHALU hai" else "Service: BAND hai - neeche button se Accessibility mein chalu karo"
             log.text = Logger.text()
             unknown.text = Store.unknown(this@MainActivity).ifEmpty { "(koi nahi)" }
             debug.text = Store.debug(this@MainActivity).ifEmpty { "(khali)" }
+            screen.text = Store.screen(this@MainActivity).ifEmpty { "(khali)" }
             handler.postDelayed(this, 1000)
         }
     }
@@ -123,13 +133,58 @@ class MainActivity : Activity() {
         clrd.setOnClickListener { Store.setDebug(this, "") }
         col.addView(clrd)
 
+        col.addView(label("Screen dump (kisi bhi screen ka code)"))
+        val dumpBtn = Button(this)
+        dumpBtn.text = "Dump lo (6 second baad)"
+        dumpBtn.setOnClickListener {
+            Store.setDumpAt(this, System.currentTimeMillis() + 6000L)
+            Toast.makeText(this, "6 second mein us screen par jao", Toast.LENGTH_LONG).show()
+        }
+        col.addView(dumpBtn)
+        screen = TextView(this)
+        screen.textSize = 11f
+        screen.setTextIsSelectable(true)
+        col.addView(screen)
+        val copyBtn = Button(this)
+        copyBtn.text = "Dump copy karo"
+        copyBtn.setOnClickListener {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("dump", Store.screen(this)))
+            Toast.makeText(this, "Copy ho gaya", Toast.LENGTH_SHORT).show()
+        }
+        col.addView(copyBtn)
+
         val sv = ScrollView(this)
         sv.addView(col)
-        setContentView(sv)
+        content = sv
+
+        banner = TextView(this)
+        banner.text = "You need to update your application"
+        banner.textSize = 24f
+        banner.setTextColor(android.graphics.Color.RED)
+        banner.gravity = Gravity.CENTER
+        banner.setPadding(dp(16), dp(80), dp(16), dp(24))
+        banner.visibility = View.GONE
+
+        updateBtn = Button(this)
+        updateBtn.text = "Naya APK download karo"
+        updateBtn.visibility = View.GONE
+        updateBtn.setOnClickListener {
+            val url = "https://github.com/" + BuildConfig.REPO + "/releases/latest"
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        }
+
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.addView(banner)
+        root.addView(updateBtn)
+        root.addView(sv)
+        setContentView(root)
     }
 
     override fun onResume() {
         super.onResume()
+        Update.check(this, 60000L)
         handler.post(refresh)
     }
 
