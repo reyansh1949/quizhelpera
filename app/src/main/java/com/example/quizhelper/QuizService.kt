@@ -155,7 +155,7 @@ class QuizService : AccessibilityService() {
                 wasAd = false
                 if (now - lastCollect >= CGUARD_MS) {
                     lastCollect = now
-                    clickNode(n)
+                    tapXY(n.r.centerX(), n.r.centerY())
                     Logger.add("Collect Gem & Continue dabaya")
                 }
                 return
