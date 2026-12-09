@@ -138,6 +138,15 @@ class MainActivity : Activity() {
         debug.textSize = 11f
         debug.setTextIsSelectable(true)
         col.addView(debug)
+        val copyDebugBtn = Button(this)
+        copyDebugBtn.text = "Copy Debug"
+        copyDebugBtn.setOnClickListener {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("debug", Store.debug(this)))
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        }
+        col.addView(copyDebugBtn)
+
         val clrd = Button(this)
         clrd.text = "Clear Debug"
         clrd.setOnClickListener { Store.setDebug(this, "") }
