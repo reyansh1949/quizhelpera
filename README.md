@@ -22,8 +22,4 @@ Termux mein:
 Phir GitHub > repo > Actions mein build chalega (~5 min).
 Khatam hone par repo > Releases > QuizHelper.apk download karke install karo.
 
-## Chalu karna
-1. App kholo > "Accessibility settings kholo" > Installed apps > Quiz Helper > ON.
-   (Android 13+: pehle Settings > Apps > Quiz Helper > 3 dots > "Allow restricted settings".)
-2. "Jawab list" mein `sawal | jawab` paste karke Save karo.
-3. Mega Quiz kholo. Bas.
+
