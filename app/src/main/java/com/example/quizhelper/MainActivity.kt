@@ -36,11 +36,11 @@ class MainActivity : Activity() {
             banner.visibility = if (blocked) View.VISIBLE else View.GONE
             updateBtn.visibility = if (blocked) View.VISIBLE else View.GONE
             content.visibility = if (blocked) View.GONE else View.VISIBLE
-            status.text = if (serviceOn()) "Service: CHALU hai" else "Service: BAND hai - neeche button se Accessibility mein chalu karo"
+            status.text = if (serviceOn()) "Service: ON" else "Service: OFF"
             log.text = Logger.text()
-            unknown.text = Store.unknown(this@MainActivity).ifEmpty { "(koi nahi)" }
-            debug.text = Store.debug(this@MainActivity).ifEmpty { "(khali)" }
-            screen.text = Store.screen(this@MainActivity).ifEmpty { "(khali)" }
+            unknown.text = Store.unknown(this@MainActivity).ifEmpty { "None" }
+            debug.text = Store.debug(this@MainActivity).ifEmpty { "Empty" }
+            screen.text = Store.screen(this@MainActivity).ifEmpty { "Empty" }
             handler.postDelayed(this, 1000)
         }
     }
@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         col.addView(status)
 
         val open = Button(this)
-        open.text = "Accessibility settings kholo"
+        open.text = "Open Accessibility Settings"
         open.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -91,29 +91,29 @@ class MainActivity : Activity() {
         sw.setPadding(0, dp(12), 0, dp(12))
         col.addView(sw)
 
-        col.addView(label("Jawab list  (ek line: sawal | jawab)"))
+        col.addView(label("Quiz List (One Line: Question | Answer)"))
         answers = EditText(this)
         answers.setText(Store.answers(this))
         answers.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         answers.minLines = 6
         answers.gravity = Gravity.TOP
-        answers.hint = "Which planet is red? | Mars\nCapital of India? | B"
+        answers.hint = "Which planet is red? | Mars\nCapital of India? | New Delhi"
         col.addView(answers, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
         val save = Button(this)
-        save.text = "Jawab list save karo"
+        save.text = "Save Quiz"
         save.setOnClickListener {
             Store.setAnswers(this, answers.text.toString())
-            Toast.makeText(this, "Save ho gaya", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
         }
         col.addView(save)
 
-        col.addView(label("Jin sawalon ka jawab nahi mila"))
+        col.addView(label("Unanswered Questions"))
         unknown = TextView(this)
         unknown.setTextIsSelectable(true)
         col.addView(unknown)
         val clr = Button(this)
-        clr.text = "Ye list saaf karo"
+        clr.text = "Clear"
         clr.setOnClickListener { Store.setUnknown(this, "") }
         col.addView(clr)
 
@@ -123,22 +123,22 @@ class MainActivity : Activity() {
         log.setTextIsSelectable(true)
         col.addView(log)
 
-        col.addView(label("Ad debug (jab Close button na mile)"))
+        col.addView(label("Ad Debug (When Close Button not Found)"))
         debug = TextView(this)
         debug.textSize = 11f
         debug.setTextIsSelectable(true)
         col.addView(debug)
         val clrd = Button(this)
-        clrd.text = "Debug saaf karo"
+        clrd.text = "Clear Debug"
         clrd.setOnClickListener { Store.setDebug(this, "") }
         col.addView(clrd)
 
-        col.addView(label("Screen dump (kisi bhi screen ka code)"))
+        col.addView(label("Screen Dump (Screen Code)"))
         val dumpBtn = Button(this)
-        dumpBtn.text = "Dump lo (6 second baad)"
+        dumpBtn.text = "Dump (Starts after 6 Seconds)"
         dumpBtn.setOnClickListener {
             Store.setDumpAt(this, System.currentTimeMillis() + 6000L)
-            Toast.makeText(this, "6 second mein us screen par jao", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Go to that Screen in 6 Seconds", Toast.LENGTH_LONG).show()
         }
         col.addView(dumpBtn)
         screen = TextView(this)
@@ -146,11 +146,11 @@ class MainActivity : Activity() {
         screen.setTextIsSelectable(true)
         col.addView(screen)
         val copyBtn = Button(this)
-        copyBtn.text = "Dump copy karo"
+        copyBtn.text = "Copy Dump"
         copyBtn.setOnClickListener {
             val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("dump", Store.screen(this)))
-            Toast.makeText(this, "Copy ho gaya", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
         }
         col.addView(copyBtn)
 
@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         content = sv
 
         banner = TextView(this)
-        banner.text = "You need to update your application"
+        banner.text = "You Need to Update Your Application"
         banner.textSize = 24f
         banner.setTextColor(android.graphics.Color.RED)
         banner.gravity = Gravity.CENTER
@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         banner.visibility = View.GONE
 
         updateBtn = Button(this)
-        updateBtn.text = "Naya APK download karo"
+        updateBtn.text = "Download Latest Version of Application"
         updateBtn.visibility = View.GONE
 
         val root = LinearLayout(this)
