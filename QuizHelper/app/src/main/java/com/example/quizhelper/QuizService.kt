@@ -25,9 +25,9 @@ class QuizService : AccessibilityService() {
         const val PKG = "com.quiz.earn.money.game"
         const val GUARD_MS = 5000L      // same sawal par dobara tap se pehle
         const val CGUARD_MS = 2000L     // Collect button dobara dabane se pehle
-        const val AD_WAIT_MS = 1000L    // ad dikhne ke kitni der baad Close try kare
+        const val AD_WAIT_MS = 0L    // ad dikhne ke kitni der baad Close try kare
         
-        const val AD_MAX = 60
+        const val AD_MAX = 90
         val AD_LABELS = setOf(
             "close", "close ad", "skip", "skip all", "skip ad", "skip ads", "skip video",
             "x", "×", "✕", "✖", "छोड़ें", "बंद करें"
@@ -42,7 +42,7 @@ class QuizService : AccessibilityService() {
             } catch (e: Exception) {
                 Logger.add("error: " + e.message)
             }
-            handler.postDelayed(this, 400)
+            handler.postDelayed(this, 300)
         }
     }
 
@@ -265,7 +265,7 @@ class QuizService : AccessibilityService() {
             Logger.add("ad mila")
         }
         if (now - adSeen < AD_WAIT_MS || adTries >= AD_MAX) return
-        if (now - lastAdTry < 1500L) return
+        if (now - lastAdTry < 1000L) return
         lastAdTry = now
         adTries++
 
@@ -293,6 +293,7 @@ class QuizService : AccessibilityService() {
         }
         val target = label ?: corner
         if (target != null) {
+            if (!lastClass.contains("AdActivity")) return
             tapXY(target.r.centerX(), target.r.centerY())
             val kind = if (label != null) "label" else "icon"
             Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
