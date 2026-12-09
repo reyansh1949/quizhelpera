@@ -29,7 +29,7 @@ class QuizService : AccessibilityService() {
         
         const val AD_MAX = 60
         val AD_LABELS = setOf(
-            "close", "close ad", "skip", "skip ad", "skip ads", "skip video",
+            "close", "close ad", "skip", "skip all", "skip ad", "skip ads", "skip video",
             "x", "×", "✕", "✖", "छोड़ें", "बंद करें"
         )
     }
@@ -177,7 +177,7 @@ class QuizService : AccessibilityService() {
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
         val dm = resources.displayMetrics
-        val sc = dm.widthPixels / 1080f
+        val sc = Math.min(dm.widthPixels, dm.heightPixels) / 1080f
 
         // Collect Gem & Continue
         for (n in nodes) {
@@ -286,7 +286,7 @@ class QuizService : AccessibilityService() {
             if (corner == null &&
                 n.r.top < 400 * sc &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
-                (n.r.left < 350 * sc || n.r.right > 730 * sc)
+                (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
             ) {
                 corner = n
             }
