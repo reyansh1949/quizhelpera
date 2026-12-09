@@ -37,10 +37,17 @@ class MainActivity : Activity() {
             updateBtn.visibility = if (blocked) View.VISIBLE else View.GONE
             content.visibility = if (blocked) View.GONE else View.VISIBLE
             status.text = if (serviceOn()) "Service: ON" else "Service: OFF"
-            log.text = Logger.text()
-            unknown.text = Store.unknown(this@MainActivity).ifEmpty { "None" }
-            debug.text = Store.debug(this@MainActivity).ifEmpty { "Empty" }
-            screen.text = Store.screen(this@MainActivity).ifEmpty { "Empty" }
+            val newLog = Logger.text()
+            if (log.text.toString() != newLog) log.text = newLog
+
+            val newUnknown = Store.unknown(this@MainActivity).ifEmpty { "None" }
+            if (unknown.text.toString() != newUnknown) unknown.text = newUnknown
+
+            val newDebug = Store.debug(this@MainActivity).ifEmpty { "Empty" }
+            if (debug.text.toString() != newDebug) debug.text = newDebug
+
+            val newScreen = Store.screen(this@MainActivity).ifEmpty { "Empty" }
+            if (screen.text.toString() != newScreen) screen.text = newScreen
             handler.postDelayed(this, 1000)
         }
     }
