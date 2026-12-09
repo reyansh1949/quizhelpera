@@ -48,6 +48,8 @@ class QuizService : AccessibilityService() {
 
     private var lastClass = ""
     private var lastQ = ""
+    private var lastNumber = ""
+    private var lastNumberTap = 0L
     private var lastTap = 0L
     private var lastCollect = 0L
     private var adSeen = 0L
@@ -188,6 +190,37 @@ class QuizService : AccessibilityService() {
                     lastCollect = now
                     tapXY(n.r.centerX(), n.r.centerY())
                     Logger.add("Collect Gem & Continue dabaya")
+                }
+                return
+            }
+        }
+
+        // Number matching question (Accessibility text, no OCR)
+        val numberNode = nodes.firstOrNull { n ->
+            n.cls.endsWith("TextView") &&
+            n.text.trim().matches(Regex("\\d{3,}")) &&
+            n.r.top >= 400 * sc &&
+            n.r.bottom <= 900 * sc &&
+            n.r.left >= 200 * sc &&
+            n.r.right <= 900 * sc &&
+            n.r.width() >= 100 * sc &&
+            n.r.height() >= 80 * sc
+        }
+
+        if (numberNode != null) {
+            val target = numberNode.text.trim()
+            val match = nodes.firstOrNull { n ->
+                n.cls.endsWith("Button") &&
+                n.clickable &&
+                n.text.trim() == target
+            }
+
+            if (match != null) {
+                if (target != lastNumber || now - lastNumberTap >= GUARD_MS) {
+                    lastNumber = target
+                    lastNumberTap = now
+                    tapXY(match.r.centerX(), match.r.centerY())
+                    Logger.add("number match: $target tap kiya")
                 }
                 return
             }
