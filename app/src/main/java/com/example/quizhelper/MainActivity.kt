@@ -169,10 +169,6 @@ class MainActivity : Activity() {
         updateBtn = Button(this)
         updateBtn.text = "Naya APK download karo"
         updateBtn.visibility = View.GONE
-        updateBtn.setOnClickListener {
-            val url = "https://github.com/" + BuildConfig.REPO + "/releases/latest"
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-        }
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
