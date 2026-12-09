@@ -85,9 +85,12 @@ class MainActivity : Activity() {
         col.addView(open)
 
         val sw = Switch(this)
-        sw.text = "Auto-answer / ad close  ON"
         sw.isChecked = Store.enabled(this)
-        sw.setOnCheckedChangeListener { _, on -> Store.setEnabled(this, on) }
+        sw.text = "Helper — ${if (sw.isChecked) "ON" else "OFF"}"
+        sw.setOnCheckedChangeListener { _, on ->
+            Store.setEnabled(this, on)
+            sw.text = "Helper — ${if (on) "ON" else "OFF"}"
+        }
         sw.setPadding(0, dp(12), 0, dp(12))
         col.addView(sw)
 
