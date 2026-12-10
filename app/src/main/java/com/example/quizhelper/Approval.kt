@@ -12,7 +12,7 @@ object Approval {
     @Volatile
     private var checking = false
 
-    private const val VALID_MS = 6L * 60L * 60L * 1000L
+    private const val VALID_MS = 24L * 60L * 60L * 1000L
 
     fun deviceId(c: Context): String =
         Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
