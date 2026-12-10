@@ -60,6 +60,7 @@ class QuizService : AccessibilityService() {
     private var answers: Map<String, String> = HashMap()
     private var debugSaved = false
     private var blockLogged = false
+    private var apprLogged = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -157,6 +158,15 @@ class QuizService : AccessibilityService() {
             }
             return
         }
+        Approval.check(this, if (Approval.allowed(this)) 300000L else 20000L)
+        if (!Approval.allowed(this)) {
+            if (!apprLogged) {
+                apprLogged = true
+                Logger.add("Device is not Approved - Get Approval from Admin")
+            }
+            return
+        }
+        apprLogged = false
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: ""
         val now = SystemClock.elapsedRealtime()
