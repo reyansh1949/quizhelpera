@@ -203,7 +203,7 @@ class MainActivity : Activity() {
         aId.setPadding(0, dp(4), 0, dp(12))
         approvalBox.addView(aId)
         val aCopy = Button(this)
-        aCopy.text = "Device ID copy karo"
+        aCopy.text = "Copy Device ID"
         aCopy.setOnClickListener {
             val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("id", Approval.deviceId(this)))
@@ -211,7 +211,7 @@ class MainActivity : Activity() {
         }
         approvalBox.addView(aCopy)
         val aRetry = Button(this)
-        aRetry.text = "Dobara check karo"
+        aRetry.text = "Recheck"
         aRetry.setOnClickListener {
             Approval.check(this, 0L)
             Toast.makeText(this, "Check ho raha hai...", Toast.LENGTH_SHORT).show()
