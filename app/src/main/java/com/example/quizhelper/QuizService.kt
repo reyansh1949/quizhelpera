@@ -25,11 +25,11 @@ class QuizService : AccessibilityService() {
         const val PKG = "com.quiz.earn.money.game"
         const val GUARD_MS = 5000L      // same sawal par dobara tap se pehle
         const val CGUARD_MS = 2000L     // Collect button dobara dabane se pehle
-        const val AD_WAIT_MS = 1000L    // ad dikhne ke kitni der baad Close try kare
+        const val AD_WAIT_MS = 0L    // ad dikhne ke kitni der baad Close try kare
         
-        const val AD_MAX = 60
+        const val AD_MAX = 90
         val AD_LABELS = setOf(
-            "close", "close ad", "skip", "skip ad", "skip ads", "skip video",
+            "close", "close ad", "skip", "skip all", "skip ad", "skip ads", "skip video",
             "x", "×", "✕", "✖", "छोड़ें", "बंद करें"
         )
     }
@@ -42,14 +42,12 @@ class QuizService : AccessibilityService() {
             } catch (e: Exception) {
                 Logger.add("error: " + e.message)
             }
-            handler.postDelayed(this, 400)
+            handler.postDelayed(this, 300)
         }
     }
 
     private var lastClass = ""
     private var lastQ = ""
-    private var lastNumber = ""
-    private var lastNumberTap = 0L
     private var lastTap = 0L
     private var lastCollect = 0L
     private var adSeen = 0L
@@ -62,6 +60,7 @@ class QuizService : AccessibilityService() {
     private var answers: Map<String, String> = HashMap()
     private var debugSaved = false
     private var blockLogged = false
+    private var apprLogged = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -159,6 +158,15 @@ class QuizService : AccessibilityService() {
             }
             return
         }
+        Approval.check(this, if (Approval.allowed(this)) 300000L else 20000L)
+        if (!Approval.allowed(this)) {
+            if (!apprLogged) {
+                apprLogged = true
+                Logger.add("Device is not Approved - Get Approval from Admin")
+            }
+            return
+        }
+        apprLogged = false
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: ""
         val now = SystemClock.elapsedRealtime()
@@ -179,7 +187,7 @@ class QuizService : AccessibilityService() {
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
         val dm = resources.displayMetrics
-        val sc = dm.widthPixels / 1080f
+        val sc = Math.min(dm.widthPixels, dm.heightPixels) / 1080f
 
         // Collect Gem & Continue
         for (n in nodes) {
@@ -190,37 +198,6 @@ class QuizService : AccessibilityService() {
                     lastCollect = now
                     tapXY(n.r.centerX(), n.r.centerY())
                     Logger.add("Collect Gem & Continue dabaya")
-                }
-                return
-            }
-        }
-
-        // Number matching question (Accessibility text, no OCR)
-        val numberNode = nodes.firstOrNull { n ->
-            n.cls.endsWith("TextView") &&
-            n.text.trim().matches(Regex("\\d{3,}")) &&
-            n.r.top >= 400 * sc &&
-            n.r.bottom <= 900 * sc &&
-            n.r.left >= 200 * sc &&
-            n.r.right <= 900 * sc &&
-            n.r.width() >= 100 * sc &&
-            n.r.height() >= 80 * sc
-        }
-
-        if (numberNode != null) {
-            val target = numberNode.text.trim()
-            val match = nodes.firstOrNull { n ->
-                n.cls.endsWith("Button") &&
-                n.clickable &&
-                n.text.trim() == target
-            }
-
-            if (match != null) {
-                if (target != lastNumber || now - lastNumberTap >= GUARD_MS) {
-                    lastNumber = target
-                    lastNumberTap = now
-                    tapXY(match.r.centerX(), match.r.centerY())
-                    Logger.add("number match: $target tap kiya")
                 }
                 return
             }
@@ -298,7 +275,7 @@ class QuizService : AccessibilityService() {
             Logger.add("ad mila")
         }
         if (now - adSeen < AD_WAIT_MS || adTries >= AD_MAX) return
-        if (now - lastAdTry < 1500L) return
+        if (now - lastAdTry < 1000L) return
         lastAdTry = now
         adTries++
 
@@ -319,13 +296,14 @@ class QuizService : AccessibilityService() {
             if (corner == null &&
                 n.r.top < 400 * sc &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
-                (n.r.left < 350 * sc || n.r.right > 730 * sc)
+                (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
             ) {
                 corner = n
             }
         }
         val target = label ?: corner
         if (target != null) {
+            if (!lastClass.contains("AdActivity")) return
             tapXY(target.r.centerX(), target.r.centerY())
             val kind = if (label != null) "label" else "icon"
             Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
