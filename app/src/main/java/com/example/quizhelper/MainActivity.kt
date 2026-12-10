@@ -159,10 +159,10 @@ class MainActivity : Activity() {
 
         col.addView(label("Screen Dump (Screen Code)"))
         val dumpBtn = Button(this)
-        dumpBtn.text = "Dump (Starts after 6 Seconds)"
+        dumpBtn.text = "Dump (Starts after 2 Seconds)"
         dumpBtn.setOnClickListener {
-            Store.setDumpAt(this, System.currentTimeMillis() + 6000L)
-            Toast.makeText(this, "Go to that Screen in 6 Seconds", Toast.LENGTH_LONG).show()
+            Store.setDumpAt(this, System.currentTimeMillis() + 2000L)
+            Toast.makeText(this, "Go to that Screen in 2 Seconds", Toast.LENGTH_LONG).show()
         }
         col.addView(dumpBtn)
         screen = TextView(this)
