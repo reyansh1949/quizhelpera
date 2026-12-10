@@ -160,7 +160,7 @@ class QuizService : AccessibilityService() {
             }
             return
         }
-        Approval.check(this, if (Approval.allowed(this)) 300000L else 20000L)
+        Approval.check(this, if (Approval.allowed(this)) 300000L else 1000L)
         if (!Approval.allowed(this)) {
             if (!apprLogged) {
                 apprLogged = true

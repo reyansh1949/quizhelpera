@@ -261,7 +261,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Update.check(this, 60000L)
-        Approval.check(this, 5000L)
+        Approval.check(this, 0L)
         handler.post(refresh)
     }
 
