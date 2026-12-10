@@ -1,6 +1,8 @@
 name: Build APK
 on:
   push:
+    paths-ignore:
+      - 'approved.txt'
   workflow_dispatch:
 
 permissions:
