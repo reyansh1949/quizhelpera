@@ -24,6 +24,15 @@ object Store {
     fun screen(c: Context): String = p(c).getString("screen", "") ?: ""
     fun setScreen(c: Context, v: String) { p(c).edit().putString("screen", v).apply() }
 
+    fun approved(c: Context): Boolean = p(c).getBoolean("approved", false)
+    fun setApproved(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("approved", v).apply()
+    }
+    fun approvedAt(c: Context): Long = p(c).getLong("approvedAt", 0L)
+    fun setApprovedAt(c: Context, v: Long) {
+        p(c).edit().putLong("approvedAt", v).apply()
+    }
+
     fun latest(c: Context): Int = p(c).getInt("latest", 0)
     fun setLatest(c: Context, v: Int) { p(c).edit().putInt("latest", v).apply() }
 

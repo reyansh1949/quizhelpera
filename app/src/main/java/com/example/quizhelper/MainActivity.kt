@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var screen: TextView
     private lateinit var updateBtn: Button
     private lateinit var content: ScrollView
+    private lateinit var approvalBox: LinearLayout
     private lateinit var answers: EditText
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
@@ -35,7 +36,11 @@ class MainActivity : Activity() {
             val blocked = Update.blocked(this@MainActivity)
             banner.visibility = if (blocked) View.VISIBLE else View.GONE
             updateBtn.visibility = if (blocked) View.VISIBLE else View.GONE
-            content.visibility = if (blocked) View.GONE else View.VISIBLE
+            val approved = Approval.allowed(this@MainActivity)
+            approvalBox.visibility =
+                if (!blocked && !approved) View.VISIBLE else View.GONE
+            content.visibility =
+                if (!blocked && approved) View.VISIBLE else View.GONE
             status.text = if (serviceOn()) "Service: ON" else "Service: OFF"
             val newLog = Logger.text()
             if (log.text.toString() != newLog) log.text = newLog
@@ -188,11 +193,67 @@ class MainActivity : Activity() {
         updateBtn = Button(this)
         updateBtn.text = "Download Latest Version of Application"
         updateBtn.visibility = View.GONE
+        updateBtn.setOnClickListener {
+            if (BuildConfig.REPO.isNotEmpty()) {
+                startActivity(Intent(
+                    Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/" + BuildConfig.REPO + "/releases/latest")
+                ))
+            }
+        }
+
+        approvalBox = LinearLayout(this)
+        approvalBox.orientation = LinearLayout.VERTICAL
+        approvalBox.setPadding(dp(16), dp(80), dp(16), dp(16))
+
+        val approvalTitle = TextView(this)
+        approvalTitle.text = "Device is not Approved"
+        approvalTitle.textSize = 24f
+        approvalTitle.setTypeface(approvalTitle.typeface, android.graphics.Typeface.BOLD)
+        approvalBox.addView(approvalTitle)
+
+        val approvalSubtitle = TextView(this)
+        approvalSubtitle.text = "Get Approval from Admin"
+        approvalSubtitle.textSize = 17f
+        approvalSubtitle.setPadding(0, dp(12), 0, dp(20))
+        approvalBox.addView(approvalSubtitle)
+
+        val deviceLabel = TextView(this)
+        deviceLabel.text = "Your Device ID:"
+        approvalBox.addView(deviceLabel)
+
+        val deviceIdView = TextView(this)
+        deviceIdView.text = Approval.deviceId(this)
+        deviceIdView.textSize = 16f
+        deviceIdView.setTextIsSelectable(true)
+        deviceIdView.setPadding(0, dp(8), 0, dp(16))
+        approvalBox.addView(deviceIdView)
+
+        val copyDeviceBtn = Button(this)
+        copyDeviceBtn.text = "Copy Device ID"
+        copyDeviceBtn.setOnClickListener {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "Device ID", Approval.deviceId(this)
+            ))
+            Toast.makeText(this, "Device ID copied", Toast.LENGTH_SHORT).show()
+        }
+        approvalBox.addView(copyDeviceBtn)
+
+        val retryBtn = Button(this)
+        retryBtn.text = "Check Again"
+        retryBtn.setOnClickListener {
+            Approval.check(this, 0L)
+            Toast.makeText(this, "Checking approval...", Toast.LENGTH_SHORT).show()
+        }
+        approvalBox.addView(retryBtn)
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.addView(banner)
         root.addView(updateBtn)
+        root.addView(approvalBox)
         root.addView(sv)
         setContentView(root)
     }
@@ -200,6 +261,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Update.check(this, 60000L)
+        Approval.check(this, 5000L)
         handler.post(refresh)
     }
 
