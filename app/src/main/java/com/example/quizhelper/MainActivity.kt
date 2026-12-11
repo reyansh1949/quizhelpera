@@ -22,7 +22,6 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var unknown: TextView
-    private lateinit var debug: TextView
     private lateinit var banner: TextView
     private lateinit var screen: TextView
     private lateinit var updateBtn: Button
@@ -44,9 +43,6 @@ class MainActivity : Activity() {
 
             val newUnknown = Store.unknown(this@MainActivity).ifEmpty { "None" }
             if (unknown.text.toString() != newUnknown) unknown.text = newUnknown
-
-            val newDebug = Store.debug(this@MainActivity).ifEmpty { "Empty" }
-            if (debug.text.toString() != newDebug) debug.text = newDebug
 
             val newScreen = Store.screen(this@MainActivity).ifEmpty { "Empty" }
             if (screen.text.toString() != newScreen) screen.text = newScreen
@@ -136,24 +132,12 @@ class MainActivity : Activity() {
         }
         col.addView(liveLogBtn)
 
-        col.addView(label("Ad Debug (When Close Button not Found)"))
-        debug = TextView(this)
-        debug.textSize = 11f
-        debug.setTextIsSelectable(true)
-        col.addView(debug)
-        val copyDebugBtn = Button(this)
-        copyDebugBtn.text = "Copy Debug"
-        copyDebugBtn.setOnClickListener {
-            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("debug", Store.debug(this)))
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        val adDebugBtn = Button(this)
+        adDebugBtn.text = "Ad Debug"
+        adDebugBtn.setOnClickListener {
+            startActivity(Intent(this, AdDebugActivity::class.java))
         }
-        col.addView(copyDebugBtn)
-
-        val clrd = Button(this)
-        clrd.text = "Clear Debug"
-        clrd.setOnClickListener { Store.setDebug(this, "") }
-        col.addView(clrd)
+        col.addView(adDebugBtn)
 
         col.addView(label("Screen Dump (Screen Code)"))
         val dumpBtn = Button(this)

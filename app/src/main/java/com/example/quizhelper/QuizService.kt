@@ -352,12 +352,9 @@ class QuizService : AccessibilityService() {
 
     private fun saveDebug(nodes: List<N>) {
         val sb = StringBuilder()
-        var c = 0
         for (n in nodes) {
-            if (c >= 60) break
             val cls = n.cls.substringAfterLast('.')
             sb.append("[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc}\n")
-            c++
         }
         Store.setDebug(this, sb.toString())
     }
