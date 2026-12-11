@@ -17,6 +17,10 @@
         </activity>
 
         <activity
+            android:name=".AddQuizActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".LiveLogActivity"
             android:exported="false" />
 

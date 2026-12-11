@@ -26,7 +26,6 @@ class MainActivity : Activity() {
     private lateinit var updateBtn: Button
     private lateinit var content: ScrollView
     private lateinit var approvalBox: LinearLayout
-    private lateinit var answers: EditText
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -95,22 +94,12 @@ class MainActivity : Activity() {
         sw.setPadding(0, dp(12), 0, dp(12))
         col.addView(sw)
 
-        col.addView(label("Quiz List (One Line: Question | Answer)"))
-        answers = EditText(this)
-        answers.setText(Store.answers(this))
-        answers.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        answers.minLines = 2
-        answers.gravity = Gravity.TOP
-        answers.hint = "Which planet is red? | Mars\nYour Questions"
-        col.addView(answers, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-
-        val save = Button(this)
-        save.text = "Save Quiz"
-        save.setOnClickListener {
-            Store.setAnswers(this, answers.text.toString())
-            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+        val addQuizBtn = Button(this)
+        addQuizBtn.text = "Add Quiz"
+        addQuizBtn.setOnClickListener {
+            startActivity(Intent(this, AddQuizActivity::class.java))
         }
-        col.addView(save)
+        col.addView(addQuizBtn)
 
         col.addView(label("Unanswered Questions"))
         unknown = TextView(this)
@@ -231,7 +220,6 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         handler.removeCallbacks(refresh)
-        Store.setAnswers(this, answers.text.toString())
         super.onPause()
     }
 }
