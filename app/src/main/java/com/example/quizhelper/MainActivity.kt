@@ -110,7 +110,7 @@ class MainActivity : Activity() {
         answers = EditText(this)
         answers.setText(Store.answers(this))
         answers.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        answers.minLines = 6
+        answers.minLines = 2
         answers.gravity = Gravity.TOP
         answers.hint = "Which planet is red? | Mars\nYour Questions"
         col.addView(answers, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
