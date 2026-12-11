@@ -16,6 +16,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".LiveLogActivity"
+            android:exported="false" />
+
         <service
             android:name=".QuizService"
             android:exported="true"

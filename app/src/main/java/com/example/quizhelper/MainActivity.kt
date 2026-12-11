@@ -21,7 +21,6 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
-    private lateinit var log: TextView
     private lateinit var unknown: TextView
     private lateinit var debug: TextView
     private lateinit var banner: TextView
@@ -42,8 +41,6 @@ class MainActivity : Activity() {
             content.visibility =
                 if (!blocked && approved) View.VISIBLE else View.GONE
             status.text = if (serviceOn()) "Service: ON" else "Service: OFF"
-            val newLog = Logger.text()
-            if (log.text.toString() != newLog) log.text = newLog
 
             val newUnknown = Store.unknown(this@MainActivity).ifEmpty { "None" }
             if (unknown.text.toString() != newUnknown) unknown.text = newUnknown
@@ -132,11 +129,12 @@ class MainActivity : Activity() {
         clr.setOnClickListener { Store.setUnknown(this, "") }
         col.addView(clr)
 
-        col.addView(label("Live log"))
-        log = TextView(this)
-        log.textSize = 12f
-        log.setTextIsSelectable(true)
-        col.addView(log)
+        val liveLogBtn = Button(this)
+        liveLogBtn.text = "Live Log"
+        liveLogBtn.setOnClickListener {
+            startActivity(Intent(this, LiveLogActivity::class.java))
+        }
+        col.addView(liveLogBtn)
 
         col.addView(label("Ad Debug (When Close Button not Found)"))
         debug = TextView(this)
