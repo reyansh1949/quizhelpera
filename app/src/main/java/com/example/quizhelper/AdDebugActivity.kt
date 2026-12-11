@@ -33,6 +33,12 @@ class AdDebugActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (!Approval.allowed(this) || !DeveloperApproval.allowed(this)) {
+            finish()
+            return
+        }
+
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(16), dp(16), dp(16), dp(16))

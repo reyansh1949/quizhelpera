@@ -33,6 +33,21 @@ object Store {
         p(c).edit().putLong("approvedAt", v).apply()
     }
 
+    // Separate developer access; normal approval remains unchanged.
+    fun developerApproved(c: Context): Boolean =
+        p(c).getBoolean("developerApproved", false)
+
+    fun setDeveloperApproved(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("developerApproved", v).apply()
+    }
+
+    fun developerApprovedAt(c: Context): Long =
+        p(c).getLong("developerApprovedAt", 0L)
+
+    fun setDeveloperApprovedAt(c: Context, v: Long) {
+        p(c).edit().putLong("developerApprovedAt", v).apply()
+    }
+
     fun latest(c: Context): Int = p(c).getInt("latest", 0)
     fun setLatest(c: Context, v: Int) { p(c).edit().putInt("latest", v).apply() }
 

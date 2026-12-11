@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var updateBtn: Button
     private lateinit var content: ScrollView
     private lateinit var approvalBox: LinearLayout
+    private lateinit var developerSettingsBtn: Button
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -32,6 +33,11 @@ class MainActivity : Activity() {
             banner.visibility = if (blocked) View.VISIBLE else View.GONE
             updateBtn.visibility = if (blocked) View.VISIBLE else View.GONE
             val approved = Approval.allowed(this@MainActivity)
+            DeveloperApproval.check(this@MainActivity, 60000L)
+            if (::developerSettingsBtn.isInitialized) {
+                developerSettingsBtn.visibility =
+                    if (approved && DeveloperApproval.allowed(this@MainActivity)) View.VISIBLE else View.GONE
+            }
             approvalBox.visibility =
                 if (!blocked && !approved) View.VISIBLE else View.GONE
             content.visibility =
@@ -90,7 +96,7 @@ class MainActivity : Activity() {
         sw.setPadding(0, dp(12), 0, dp(12))
         col.addView(sw)
 
-        val developerSettingsBtn = Button(this)
+        developerSettingsBtn = Button(this)
         developerSettingsBtn.text = "Developer Settings"
         developerSettingsBtn.setOnClickListener {
             startActivity(Intent(this, DeveloperSettingsActivity::class.java))
@@ -164,6 +170,7 @@ class MainActivity : Activity() {
         retryBtn.text = "Check Again"
         retryBtn.setOnClickListener {
             Approval.check(this, 0L)
+        DeveloperApproval.check(this, 0L)
             Toast.makeText(this, "Checking approval...", Toast.LENGTH_SHORT).show()
         }
         approvalBox.addView(retryBtn)

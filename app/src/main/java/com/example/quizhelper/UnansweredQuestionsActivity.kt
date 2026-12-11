@@ -22,6 +22,12 @@ class UnansweredQuestionsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (!Approval.allowed(this) || !DeveloperApproval.allowed(this)) {
+            finish()
+            return
+        }
+
+
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(16), dp(16), dp(16), dp(24))

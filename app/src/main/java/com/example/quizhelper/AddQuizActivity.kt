@@ -19,6 +19,12 @@ class AddQuizActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (!Approval.allowed(this) || !DeveloperApproval.allowed(this)) {
+            finish()
+            return
+        }
+
+
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
         layout.setPadding(dp(16), dp(16), dp(16), dp(32))
