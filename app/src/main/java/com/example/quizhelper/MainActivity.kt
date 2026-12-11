@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         answers.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         answers.minLines = 6
         answers.gravity = Gravity.TOP
-        answers.hint = "Which planet is red? | Mars\nCapital of India? | New Delhi"
+        answers.hint = "Which planet is red? | Mars\nYour Questions"
         col.addView(answers, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
         val save = Button(this)
