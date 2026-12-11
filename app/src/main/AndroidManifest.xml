@@ -21,6 +21,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".UnansweredQuestionsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".LiveLogActivity"
             android:exported="false" />
 

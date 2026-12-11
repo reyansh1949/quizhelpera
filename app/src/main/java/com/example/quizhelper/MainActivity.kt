@@ -21,7 +21,6 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
-    private lateinit var unknown: TextView
     private lateinit var banner: TextView
     private lateinit var updateBtn: Button
     private lateinit var content: ScrollView
@@ -38,9 +37,6 @@ class MainActivity : Activity() {
             content.visibility =
                 if (!blocked && approved) View.VISIBLE else View.GONE
             status.text = if (serviceOn()) "Service: ON" else "Service: OFF"
-
-            val newUnknown = Store.unknown(this@MainActivity).ifEmpty { "None" }
-            if (unknown.text.toString() != newUnknown) unknown.text = newUnknown
             handler.postDelayed(this, 1000)
         }
     }
@@ -101,14 +97,12 @@ class MainActivity : Activity() {
         }
         col.addView(addQuizBtn)
 
-        col.addView(label("Unanswered Questions"))
-        unknown = TextView(this)
-        unknown.setTextIsSelectable(true)
-        col.addView(unknown)
-        val clr = Button(this)
-        clr.text = "Clear"
-        clr.setOnClickListener { Store.setUnknown(this, "") }
-        col.addView(clr)
+        val unansweredBtn = Button(this)
+        unansweredBtn.text = "Unanswered Questions"
+        unansweredBtn.setOnClickListener {
+            startActivity(Intent(this, UnansweredQuestionsActivity::class.java))
+        }
+        col.addView(unansweredBtn)
 
         val liveLogBtn = Button(this)
         liveLogBtn.text = "Live Log"
