@@ -90,40 +90,12 @@ class MainActivity : Activity() {
         sw.setPadding(0, dp(12), 0, dp(12))
         col.addView(sw)
 
-        val addQuizBtn = Button(this)
-        addQuizBtn.text = "Add Quiz"
-        addQuizBtn.setOnClickListener {
-            startActivity(Intent(this, AddQuizActivity::class.java))
+        val developerSettingsBtn = Button(this)
+        developerSettingsBtn.text = "Developer Settings"
+        developerSettingsBtn.setOnClickListener {
+            startActivity(Intent(this, DeveloperSettingsActivity::class.java))
         }
-        col.addView(addQuizBtn)
-
-        val unansweredBtn = Button(this)
-        unansweredBtn.text = "Unanswered Questions"
-        unansweredBtn.setOnClickListener {
-            startActivity(Intent(this, UnansweredQuestionsActivity::class.java))
-        }
-        col.addView(unansweredBtn)
-
-        val liveLogBtn = Button(this)
-        liveLogBtn.text = "Live Log"
-        liveLogBtn.setOnClickListener {
-            startActivity(Intent(this, LiveLogActivity::class.java))
-        }
-        col.addView(liveLogBtn)
-
-        val adDebugBtn = Button(this)
-        adDebugBtn.text = "Ad Debug"
-        adDebugBtn.setOnClickListener {
-            startActivity(Intent(this, AdDebugActivity::class.java))
-        }
-        col.addView(adDebugBtn)
-
-        val screenDumpBtn = Button(this)
-        screenDumpBtn.text = "Screen Dump"
-        screenDumpBtn.setOnClickListener {
-            startActivity(Intent(this, ScreenDumpActivity::class.java))
-        }
-        col.addView(screenDumpBtn)
+        col.addView(developerSettingsBtn)
 
         val sv = ScrollView(this)
         sv.addView(col)
