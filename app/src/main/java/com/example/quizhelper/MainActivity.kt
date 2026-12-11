@@ -139,26 +139,45 @@ class MainActivity : Activity() {
         }
         col.addView(adDebugBtn)
 
-        col.addView(label("Screen Dump (Screen Code)"))
+        // Dump controls at the top
+        val dumpControls = LinearLayout(this)
+        dumpControls.orientation = LinearLayout.HORIZONTAL
+
         val dumpBtn = Button(this)
-        dumpBtn.text = "Dump (Starts after 2 Seconds)"
+        dumpBtn.text = "Start"
         dumpBtn.setOnClickListener {
             Store.setDumpAt(this, System.currentTimeMillis() + 2000L)
             Toast.makeText(this, "Go to that Screen in 2 Seconds", Toast.LENGTH_LONG).show()
         }
-        col.addView(dumpBtn)
-        screen = TextView(this)
-        screen.textSize = 11f
-        screen.setTextIsSelectable(true)
-        col.addView(screen)
+
         val copyBtn = Button(this)
-        copyBtn.text = "Copy Dump"
+        copyBtn.text = "Copy"
         copyBtn.setOnClickListener {
             val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("dump", Store.screen(this)))
             Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
         }
-        col.addView(copyBtn)
+
+        val clearDumpBtn = Button(this)
+        clearDumpBtn.text = "Clear"
+        clearDumpBtn.setOnClickListener {
+            Store.setScreen(this, "")
+            Store.setDumpAt(this, 0L)
+            screen.text = "Empty"
+            Toast.makeText(this, "Dump Cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        dumpControls.addView(dumpBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dumpControls.addView(copyBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dumpControls.addView(clearDumpBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(dumpControls)
+
+        // Screen Dump output below the buttons
+        col.addView(label("Screen Dump"))
+        screen = TextView(this)
+        screen.textSize = 11f
+        screen.setTextIsSelectable(true)
+        col.addView(screen)
 
         val sv = ScrollView(this)
         sv.addView(col)
