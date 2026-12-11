@@ -41,7 +41,7 @@ class AdDebugActivity : Activity() {
         actions.orientation = LinearLayout.HORIZONTAL
 
         val copy = Button(this)
-        copy.text = "Copy Debug"
+        copy.text = "Copy"
         copy.setOnClickListener {
             val value = Store.debug(this)
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
@@ -51,7 +51,7 @@ class AdDebugActivity : Activity() {
         actions.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
 
         val clear = Button(this)
-        clear.text = "Clear Debug"
+        clear.text = "Clear"
         clear.setOnClickListener {
             Store.setDebug(this, "")
             debugView.text = "Empty"
@@ -59,14 +59,14 @@ class AdDebugActivity : Activity() {
         }
         actions.addView(clear, LinearLayout.LayoutParams(0, -2, 1f))
 
-        root.addView(actions)
-
         val title = TextView(this)
         title.text = "Ad Debug (When Close Button not Found)"
         title.textSize = 20f
         title.setTypeface(title.typeface, android.graphics.Typeface.BOLD)
         title.setPadding(0, dp(16), 0, dp(8))
         root.addView(title)
+
+        root.addView(actions)
 
         val back = Button(this)
         back.text = "Back"

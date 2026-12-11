@@ -66,14 +66,14 @@ class ScreenDumpActivity : Activity() {
         actions.addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(clear, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(actions)
-
         val title = TextView(this)
         title.text = "Screen Dump"
         title.textSize = 20f
         title.setTypeface(title.typeface, android.graphics.Typeface.BOLD)
         title.setPadding(0, dp(16), 0, dp(4))
         root.addView(title)
+
+        root.addView(actions)
 
         val back = Button(this)
         back.text = "Back"
