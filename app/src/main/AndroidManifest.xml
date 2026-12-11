@@ -24,6 +24,10 @@
             android:name=".AdDebugActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ScreenDumpActivity"
+            android:exported="false" />
+
         <service
             android:name=".QuizService"
             android:exported="true"

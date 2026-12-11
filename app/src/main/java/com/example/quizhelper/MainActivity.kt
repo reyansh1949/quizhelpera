@@ -23,7 +23,6 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var unknown: TextView
     private lateinit var banner: TextView
-    private lateinit var screen: TextView
     private lateinit var updateBtn: Button
     private lateinit var content: ScrollView
     private lateinit var approvalBox: LinearLayout
@@ -43,9 +42,6 @@ class MainActivity : Activity() {
 
             val newUnknown = Store.unknown(this@MainActivity).ifEmpty { "None" }
             if (unknown.text.toString() != newUnknown) unknown.text = newUnknown
-
-            val newScreen = Store.screen(this@MainActivity).ifEmpty { "Empty" }
-            if (screen.text.toString() != newScreen) screen.text = newScreen
             handler.postDelayed(this, 1000)
         }
     }
@@ -139,45 +135,12 @@ class MainActivity : Activity() {
         }
         col.addView(adDebugBtn)
 
-        // Dump controls at the top
-        val dumpControls = LinearLayout(this)
-        dumpControls.orientation = LinearLayout.HORIZONTAL
-
-        val dumpBtn = Button(this)
-        dumpBtn.text = "Start"
-        dumpBtn.setOnClickListener {
-            Store.setDumpAt(this, System.currentTimeMillis() + 2000L)
-            Toast.makeText(this, "Go to that Screen in 2 Seconds", Toast.LENGTH_LONG).show()
+        val screenDumpBtn = Button(this)
+        screenDumpBtn.text = "Screen Dump"
+        screenDumpBtn.setOnClickListener {
+            startActivity(Intent(this, ScreenDumpActivity::class.java))
         }
-
-        val copyBtn = Button(this)
-        copyBtn.text = "Copy"
-        copyBtn.setOnClickListener {
-            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("dump", Store.screen(this)))
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
-        }
-
-        val clearDumpBtn = Button(this)
-        clearDumpBtn.text = "Clear"
-        clearDumpBtn.setOnClickListener {
-            Store.setScreen(this, "")
-            Store.setDumpAt(this, 0L)
-            screen.text = "Empty"
-            Toast.makeText(this, "Dump Cleared", Toast.LENGTH_SHORT).show()
-        }
-
-        dumpControls.addView(dumpBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        dumpControls.addView(copyBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        dumpControls.addView(clearDumpBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(dumpControls)
-
-        // Screen Dump output below the buttons
-        col.addView(label("Screen Dump"))
-        screen = TextView(this)
-        screen.textSize = 11f
-        screen.setTextIsSelectable(true)
-        col.addView(screen)
+        col.addView(screenDumpBtn)
 
         val sv = ScrollView(this)
         sv.addView(col)
