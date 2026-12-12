@@ -25,11 +25,11 @@ class QuizService : AccessibilityService() {
         const val PKG = "com.quiz.earn.money.game"
         const val GUARD_MS = 5000L      // same sawal par dobara tap se pehle
         const val CGUARD_MS = 2000L     // Collect button dobara dabane se pehle
-        const val AD_WAIT_MS = 1000L    // ad dikhne ke kitni der baad Close try kare
+        const val AD_WAIT_MS = 0L    // ad dikhne ke kitni der baad Close try kare
         
-        const val AD_MAX = 60
+        const val AD_MAX = 90
         val AD_LABELS = setOf(
-            "close", "close ad", "skip", "skip ad", "skip ads", "skip video",
+            "close", "close ad", "skip", "skip all", "skip ad", "skip ads", "skip video",
             "x", "×", "✕", "✖", "छोड़ें", "बंद करें"
         )
     }
@@ -42,7 +42,7 @@ class QuizService : AccessibilityService() {
             } catch (e: Exception) {
                 Logger.add("error: " + e.message)
             }
-            handler.postDelayed(this, 400)
+            handler.postDelayed(this, 300)
         }
     }
 
@@ -78,6 +78,16 @@ class QuizService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    private fun isAdClass(c: String): Boolean {
+        val s = c.lowercase()
+        return s.contains("adactivity") || s.contains(".ads.") || s.contains("vungle") ||
+            s.contains("inmobi") || s.contains("applovin") || s.contains("unity3d") ||
+            s.contains("mbridge") || s.contains("mintegral") || s.contains("ironsource") ||
+            s.contains("chartboost") || s.contains("adcolony") || s.contains("startapp") ||
+            s.contains("pangle") || s.contains("bytedance") || s.contains("fyber") ||
+            s.contains("audiencenetwork")
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
@@ -265,7 +275,7 @@ class QuizService : AccessibilityService() {
         }
 
         // Ad
-        if (lastClass.contains("AdActivity")) {
+        if (isAdClass(lastClass)) {
             lastAdTime = now
             adStep(nodes, now, sc, sw, sh)
         } else {
@@ -312,7 +322,7 @@ class QuizService : AccessibilityService() {
             Logger.add("ad mila")
         }
         if (now - adSeen < AD_WAIT_MS || adTries >= AD_MAX) return
-        if (now - lastAdTry < 1500L) return
+        if (now - lastAdTry < 1000L) return
         lastAdTry = now
         adTries++
 
@@ -333,13 +343,14 @@ class QuizService : AccessibilityService() {
             if (corner == null &&
                 n.r.top < 400 * sc &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
-                (n.r.left < 350 * sc || n.r.right > 730 * sc)
+                (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
             ) {
                 corner = n
             }
         }
         val target = label ?: corner
         if (target != null) {
+            if (!isAdClass(lastClass)) return
             tapXY(target.r.centerX(), target.r.centerY())
             val kind = if (label != null) "label" else "icon"
             Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
