@@ -119,12 +119,10 @@ class MainActivity : Activity() {
         updateBtn.text = "Download Latest Version of Application"
         updateBtn.visibility = View.GONE
         updateBtn.setOnClickListener {
-            if (BuildConfig.REPO.isNotEmpty()) {
-                startActivity(Intent(
-                    Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/" + BuildConfig.REPO + "/releases/latest")
-                ))
-            }
+            startActivity(Intent(
+                Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://t.me/+bl6B3xfzpDJlM2Fl")
+            ))
         }
 
         approvalBox = LinearLayout(this)
