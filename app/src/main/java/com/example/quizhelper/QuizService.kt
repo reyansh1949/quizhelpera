@@ -56,7 +56,6 @@ class QuizService : AccessibilityService() {
     private var lastCollect = 0L
     private var lastMegaOfferTap = 0L
     private var lastStartOfferTap = 0L
-    private var startOfferTapCount = 0
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -289,26 +288,20 @@ class QuizService : AccessibilityService() {
             Logger.add("Mega Offer not found in accessibility nodes")
         }
 
-        // Start Offer: pehle aur doosre button ko alag-alag tap karo
-        val startOffers = nodes.filter {
+        // Start Offer: visible button ko har 500ms par repeat tap karo
+        val startOffer = nodes.firstOrNull {
             it.cls.endsWith("Button") &&
             it.text.trim().equals("Start Offer", ignoreCase = true)
-        }.sortedBy { it.r.centerY() }
+        }
 
-        if (startOffers.isEmpty()) {
-            startOfferTapCount = 0
-        } else if (startOfferTapCount < 2 &&
-                   startOfferTapCount < startOffers.size &&
-                   now - lastStartOfferTap >= 500L) {
-            val startOffer = startOffers[startOfferTapCount]
+        if (startOffer != null && now - lastStartOfferTap >= 500L) {
             lastStartOfferTap = now
             val x = startOffer.r.centerX()
             val y = startOffer.r.centerY()
-            startOfferTapCount++
-            Logger.add("Start Offer ${startOfferTapCount}/2 tap: x=$x y=$y")
+            Logger.add("Start Offer repeat tap: x=$x y=$y")
             tapXY(x, y)
             return
-        } else if (startOfferTapCount < 2) {
+        } else if (startOffer != null) {
             return
         }
 
