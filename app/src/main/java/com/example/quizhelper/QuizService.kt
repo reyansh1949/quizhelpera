@@ -206,16 +206,16 @@ class QuizService : AccessibilityService() {
             return
         }
 
-        val targetText = "Go to Mega Offer → "
+        val targetText = "Go to Mega Offer →"
 
         val node = root.findAccessibilityNodeInfosByText(targetText)
             ?.firstOrNull {
-                it.text?.toString() == targetText && it.isClickable
+                it.text?.toString()?.trim() == targetText && it.isClickable
             }
 
         if (node != null) {
-            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            Logger.add("Clicked: $targetText")
+            val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            Logger.add(if (clicked) "Clicked: $targetText" else "Click failed: $targetText")
         }
 
         val nodes = ArrayList<N>()
