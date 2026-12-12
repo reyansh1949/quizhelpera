@@ -228,23 +228,18 @@ class QuizService : AccessibilityService() {
             it.desc.contains(targetText, ignoreCase = true)
         }
 
-        if (megaOffer != null) {
-            Logger.add("Mega Offer found: click=${megaOffer.clickable}, bounds=${megaOffer.r}")
+        if (megaOffer != null && now - lastMegaOfferTap >= 2500L) {
+            lastMegaOfferTap = now
 
-            if (now - lastMegaOfferTap >= 2500L) {
-                lastMegaOfferTap = now
-                val clicked = megaOffer.node.performAction(
-                    AccessibilityNodeInfo.ACTION_CLICK
-                )
-                Logger.add("Mega Offer ACTION_CLICK result=$clicked")
+            val x = megaOffer.r.centerX()
+            val y = megaOffer.r.centerY()
 
-                if (!clicked) {
-                    tapXY(megaOffer.r.centerX(), megaOffer.r.centerY())
-                    Logger.add("Mega Offer coordinate tap sent")
-                }
-                return
-            }
-        } else {
+            Logger.add("Mega Offer direct tap: x=$x y=$y")
+            tapXY(x, y)
+            return
+        }
+
+        if (megaOffer == null) {
             Logger.add("Mega Offer not found in accessibility nodes")
         }
 
