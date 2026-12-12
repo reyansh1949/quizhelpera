@@ -261,8 +261,8 @@ class QuizService : AccessibilityService() {
                     if (superScreen) superScreenScrolled = true
                     Logger.add("Offer screen: upward scroll dispatched")
                 }
+                return
             }
-            return
         } else {
             megaScreenScrolled = false
             superScreenScrolled = false
