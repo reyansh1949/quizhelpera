@@ -1,4 +1,4 @@
 # Developer-approved device IDs
 # Ek line mein ek Android ID likho.
 # Format: ANDROID_ID
-11a5be1ff2df3846
+268dc38ca6bbaf2a
