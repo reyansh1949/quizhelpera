@@ -53,6 +53,7 @@ class QuizService : AccessibilityService() {
     private var lastTap = 0L
     private var lastCollect = 0L
     private var lastMegaOfferTap = 0L
+    private var lastStartOfferTap = 0L
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -241,6 +242,21 @@ class QuizService : AccessibilityService() {
 
         if (megaOffer == null) {
             Logger.add("Mega Offer not found in accessibility nodes")
+        }
+
+        // Start Offer
+        val startOffer = nodes.firstOrNull {
+            it.cls.endsWith("Button") &&
+            it.text.trim().equals("Start Offer", ignoreCase = true)
+        }
+
+        if (startOffer != null && now - lastStartOfferTap >= 500L) {
+            lastStartOfferTap = now
+            val x = startOffer.r.centerX()
+            val y = startOffer.r.centerY()
+            Logger.add("Start Offer direct tap: x=$x y=$y")
+            tapXY(x, y)
+            return
         }
 
         val rb = Rect(); root.getBoundsInScreen(rb)
