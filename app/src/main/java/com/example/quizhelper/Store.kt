@@ -6,6 +6,9 @@ import java.io.File
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("qh", Context.MODE_PRIVATE)
 
+    fun appLink(c: Context): String = p(c).getString("appLink1", "") ?: ""
+    fun setAppLink(c: Context, v: String) { p(c).edit().putString("appLink1", v).apply() }
+
     fun enabled(c: Context): Boolean = p(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) { p(c).edit().putBoolean("enabled", v).apply() }
 

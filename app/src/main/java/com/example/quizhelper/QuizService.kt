@@ -1,6 +1,7 @@
 package com.example.quizhelper
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
@@ -56,6 +57,7 @@ class QuizService : AccessibilityService() {
     private var lastCollect = 0L
     private var lastMegaOfferTap = 0L
     private var lastStartOfferTap = 0L
+    private var lastGoBackLaunch = 0L
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -224,6 +226,29 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
+
+        // Go Back sirf detect karna hai; button par click/tap bilkul nahi karna.
+        val goBackButton = nodes.firstOrNull {
+            it.text.trim().equals("Go Back", ignoreCase = true) ||
+            it.desc.trim().equals("Go Back", ignoreCase = true)
+        }
+        if (goBackButton != null && now - lastGoBackLaunch >= 5000L) {
+            lastGoBackLaunch = now
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+            if (launch != null) {
+                launch.putExtra("AUTO_OPEN_APP_LINK_1", true)
+                launch.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                Logger.add("Go Back detect hua; button ko tap kiye bina QuizHelper open kar rahe hain")
+                startActivity(launch)
+            } else {
+                Logger.add("QuizHelper launch intent nahi mila")
+            }
+            return
+        }
 
         // Mega Offer aur Super Offer screens ki alag scroll detection
         val megaScreen = nodes.any {

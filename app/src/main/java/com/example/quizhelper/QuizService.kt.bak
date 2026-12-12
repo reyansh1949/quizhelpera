@@ -11,6 +11,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class QuizService : AccessibilityService() {
+    private var megaScreenScrolled = false
+    private var superScreenScrolled = false
 
     class N(
         val cls: String,
@@ -52,6 +54,9 @@ class QuizService : AccessibilityService() {
     private var lastNumberTap = 0L
     private var lastTap = 0L
     private var lastCollect = 0L
+    private var lastMegaOfferTap = 0L
+    private var lastStartOfferTap = 0L
+    private var startOfferTapCount = 0
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -78,6 +83,18 @@ class QuizService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    private fun isIgnoredIcon(n: N): Boolean {
+        val d = (n.desc + " " + n.text).lowercase()
+        return d.contains("mute") || d.contains("sound") || d.contains("volume") || d.contains("ad choices")
+    }
+
+    private fun nearIgnored(n: N, ig: List<N>): Boolean {
+        for (g in ig) {
+            if (n.r.contains(g.r.centerX(), g.r.centerY()) || g.r.contains(n.r.centerX(), n.r.centerY())) return true
+        }
+        return false
+    }
 
     private fun cornerDist(n: N, w: Int): Double {
         val dl = Math.hypot(n.r.centerX().toDouble(), n.r.centerY().toDouble())
@@ -146,6 +163,7 @@ class QuizService : AccessibilityService() {
 
     // ---------- main loop ----------
     private fun tick() {
+
         val dAt = Store.dumpAt(this)
         if (dAt > 0L && System.currentTimeMillis() >= dAt) {
             Store.setDumpAt(this, 0L)
@@ -207,6 +225,93 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
+
+        // Mega Offer aur Super Offer screens ki alag scroll detection
+        val megaScreen = nodes.any {
+            it.text.trim().equals("Mega Offer", ignoreCase = true)
+        } && nodes.any {
+            it.text.trim().equals("Mega Gems Collected", ignoreCase = true)
+        }
+
+        val superScreen = nodes.any {
+            it.text.trim().equals("Super Offer", ignoreCase = true)
+        } && nodes.any {
+            it.text.trim().equals("Gems Collected!", ignoreCase = true)
+        }
+
+        if (megaScreen || superScreen) {
+            val alreadyScrolled = if (megaScreen) megaScreenScrolled else superScreenScrolled
+
+            if (!alreadyScrolled) {
+                val w = resources.displayMetrics.widthPixels
+                val h = resources.displayMetrics.heightPixels
+                val path = Path().apply {
+                    moveTo(w * 0.5f, h * 0.75f)
+                    lineTo(w * 0.5f, h * 0.30f)
+                }
+
+                val gesture = GestureDescription.Builder()
+                    .addStroke(
+                        GestureDescription.StrokeDescription(path, 0L, 450L)
+                    )
+                    .build()
+
+                if (dispatchGesture(gesture, null, null)) {
+                    if (megaScreen) megaScreenScrolled = true
+                    if (superScreen) superScreenScrolled = true
+                    Logger.add("Offer screen: upward scroll dispatched")
+                }
+                return
+            }
+        } else {
+            megaScreenScrolled = false
+            superScreenScrolled = false
+        }
+
+        val targetText = "Go to Mega Offer"
+        val megaOffer = nodes.firstOrNull {
+            it.text.contains(targetText, ignoreCase = true) ||
+            it.desc.contains(targetText, ignoreCase = true)
+        }
+
+        if (megaOffer != null && now - lastMegaOfferTap >= 2500L) {
+            lastMegaOfferTap = now
+
+            val x = megaOffer.r.centerX()
+            val y = megaOffer.r.centerY()
+
+            Logger.add("Mega Offer direct tap: x=$x y=$y")
+            tapXY(x, y)
+            return
+        }
+
+        if (megaOffer == null) {
+            Logger.add("Mega Offer not found in accessibility nodes")
+        }
+
+        // Start Offer: pehle aur doosre button ko alag-alag tap karo
+        val startOffers = nodes.filter {
+            it.cls.endsWith("Button") &&
+            it.text.trim().equals("Start Offer", ignoreCase = true)
+        }.sortedBy { it.r.centerY() }
+
+        if (startOffers.isEmpty()) {
+            startOfferTapCount = 0
+        } else if (startOfferTapCount < 2 &&
+                   startOfferTapCount < startOffers.size &&
+                   now - lastStartOfferTap >= 500L) {
+            val startOffer = startOffers[startOfferTapCount]
+            lastStartOfferTap = now
+            val x = startOffer.r.centerX()
+            val y = startOffer.r.centerY()
+            startOfferTapCount++
+            Logger.add("Start Offer ${startOfferTapCount}/2 tap: x=$x y=$y")
+            tapXY(x, y)
+            return
+        } else if (startOfferTapCount < 2) {
+            return
+        }
+
         val rb = Rect(); root.getBoundsInScreen(rb)
         val sw = if (rb.width() > 0) rb.width() else resources.displayMetrics.widthPixels
         val sh = if (rb.height() > 0) rb.height() else resources.displayMetrics.heightPixels
@@ -333,6 +438,7 @@ class QuizService : AccessibilityService() {
         lastAdTry = now
         adTries++
 
+        val ig = nodes.filter { isIgnoredIcon(it) }
         var label: N? = null
         var corner: N? = null
         for (n in nodes) {
@@ -348,7 +454,7 @@ class QuizService : AccessibilityService() {
                 }
             }
             if ((corner == null || cornerDist(n, w) < cornerDist(corner, w)) &&
-                n.r.top < 400 * sc &&
+                n.r.top < 400 * sc && !nearIgnored(n, ig) &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
                 (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
             ) {

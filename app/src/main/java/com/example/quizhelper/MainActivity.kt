@@ -103,6 +103,39 @@ class MainActivity : Activity() {
         }
         col.addView(developerSettingsBtn)
 
+        val appLinkTitle = label("App Link 1")
+        col.addView(appLinkTitle)
+
+        val appLinkRow = LinearLayout(this)
+        appLinkRow.orientation = LinearLayout.HORIZONTAL
+
+        val appLinkInput = EditText(this)
+        appLinkInput.hint = "Paste URL here"
+        appLinkInput.setSingleLine(true)
+        appLinkInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        appLinkInput.setText(Store.appLink(this))
+        appLinkRow.addView(
+            appLinkInput,
+            LinearLayout.LayoutParams(0, dp(52), 1f)
+        )
+
+        val saveAppLinkBtn = Button(this)
+        saveAppLinkBtn.text = "Save"
+        saveAppLinkBtn.setOnClickListener {
+            val value = appLinkInput.text.toString().trim()
+            if (value.isEmpty()) {
+                Toast.makeText(this, "App Link 1 khali hai", Toast.LENGTH_SHORT).show()
+            } else {
+                Store.setAppLink(this, value)
+                Toast.makeText(this, "App Link 1 saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+        appLinkRow.addView(
+            saveAppLinkBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52))
+        )
+        col.addView(appLinkRow)
+
         val sv = ScrollView(this)
         sv.addView(col)
         content = sv
@@ -180,6 +213,33 @@ class MainActivity : Activity() {
         root.addView(approvalBox)
         root.addView(sv)
         setContentView(root)
+        openSavedLinkIfRequested(intent)
+    }
+
+    private fun openSavedLinkIfRequested(source: Intent?) {
+        if (source?.getBooleanExtra("AUTO_OPEN_APP_LINK_1", false) != true) return
+        source.removeExtra("AUTO_OPEN_APP_LINK_1")
+
+        handler.postDelayed({
+            val saved = Store.appLink(this).trim()
+            if (saved.isEmpty()) {
+                Toast.makeText(this, "Pehle App Link 1 save karo", Toast.LENGTH_LONG).show()
+                return@postDelayed
+            }
+
+            val target = if (saved.contains("://")) saved else "https://$saved"
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+            } catch (e: Exception) {
+                Toast.makeText(this, "Link open nahi hua: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }, 700L)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openSavedLinkIfRequested(intent)
     }
 
     override fun onResume() {
