@@ -146,6 +146,7 @@ class QuizService : AccessibilityService() {
 
     // ---------- main loop ----------
     private fun tick() {
+
         val dAt = Store.dumpAt(this)
         if (dAt > 0L && System.currentTimeMillis() >= dAt) {
             Store.setDumpAt(this, 0L)
@@ -203,6 +204,18 @@ class QuizService : AccessibilityService() {
                 Logger.add("ad ke baad Play Store/Chrome khula, Back dabaya ($backs)")
             }
             return
+        }
+
+        val targetText = "Go to Mega Offer → "
+
+        val node = root.findAccessibilityNodeInfosByText(targetText)
+            ?.firstOrNull {
+                it.text?.toString() == targetText && it.isClickable
+            }
+
+        if (node != null) {
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            Logger.add("Clicked: $targetText")
         }
 
         val nodes = ArrayList<N>()
