@@ -1,6 +1,7 @@
 package com.example.quizhelper
 
 import android.content.Context
+import java.io.File
 
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("qh", Context.MODE_PRIVATE)
@@ -33,7 +34,6 @@ object Store {
         p(c).edit().putLong("approvedAt", v).apply()
     }
 
-    // Separate developer access; normal approval remains unchanged.
     fun developerApproved(c: Context): Boolean =
         p(c).getBoolean("developerApproved", false)
 
@@ -56,15 +56,42 @@ object Store {
 }
 
 object Logger {
-    private val lines = ArrayList<String>()
+    private var logFile: File? = null
 
     @Synchronized
-    fun add(msg: String) {
-        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        lines.add("$t $msg")
-        while (lines.size > 40) lines.removeAt(0)
+    fun init(context: Context) {
+        logFile = File(context.applicationContext.filesDir, "live_log.txt")
     }
 
     @Synchronized
-    fun text(): String = lines.reversed().joinToString("\n")
+    fun add(msg: String) {
+        val file = logFile ?: return
+        val t = java.text.SimpleDateFormat(
+            "HH:mm:ss", java.util.Locale.US
+        ).format(java.util.Date())
+
+        try {
+            file.appendText("$t $msg\n", Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun text(): String {
+        val file = logFile ?: return ""
+        return try {
+            if (!file.exists()) return ""
+            file.readLines(Charsets.UTF_8).asReversed().joinToString("\n")
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    @Synchronized
+    fun clear() {
+        try {
+            logFile?.writeText("", Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
+    }
 }

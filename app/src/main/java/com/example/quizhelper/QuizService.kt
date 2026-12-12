@@ -66,6 +66,7 @@ class QuizService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        Logger.init(applicationContext)
         handler.removeCallbacks(loop)
         handler.post(loop)
         Logger.add("service chalu")
