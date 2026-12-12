@@ -11,6 +11,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class QuizService : AccessibilityService() {
+    private var megaScreenScrolled = false
+    private var superScreenScrolled = false
 
     class N(
         val cls: String,
@@ -222,6 +224,48 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
+
+        // Mega Offer aur Super Offer screens ki alag scroll detection
+        val megaScreen = nodes.any {
+            it.text.trim().equals("Mega Offer", ignoreCase = true)
+        } && nodes.any {
+            it.text.trim().equals("Mega Gems Collected", ignoreCase = true)
+        }
+
+        val superScreen = nodes.any {
+            it.text.trim().equals("Super Offer", ignoreCase = true)
+        } && nodes.any {
+            it.text.trim().equals("Gems Collected!", ignoreCase = true)
+        }
+
+        if (megaScreen || superScreen) {
+            val alreadyScrolled = if (megaScreen) megaScreenScrolled else superScreenScrolled
+
+            if (!alreadyScrolled) {
+                val w = resources.displayMetrics.widthPixels
+                val h = resources.displayMetrics.heightPixels
+                val path = Path().apply {
+                    moveTo(w * 0.5f, h * 0.75f)
+                    lineTo(w * 0.5f, h * 0.30f)
+                }
+
+                val gesture = GestureDescription.Builder()
+                    .addStroke(
+                        GestureDescription.StrokeDescription(path, 0L, 450L)
+                    )
+                    .build()
+
+                if (dispatchGesture(gesture, null, null)) {
+                    if (megaScreen) megaScreenScrolled = true
+                    if (superScreen) superScreenScrolled = true
+                    Logger.add("Offer screen: upward scroll dispatched")
+                }
+            }
+            return
+        } else {
+            megaScreenScrolled = false
+            superScreenScrolled = false
+        }
 
         val targetText = "Go to Mega Offer"
         val megaOffer = nodes.firstOrNull {
