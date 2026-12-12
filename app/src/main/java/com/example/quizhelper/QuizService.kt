@@ -79,6 +79,12 @@ class QuizService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    private fun cornerDist(n: N, w: Int): Double {
+        val dl = Math.hypot(n.r.centerX().toDouble(), n.r.centerY().toDouble())
+        val dr = Math.hypot((w - n.r.centerX()).toDouble(), n.r.centerY().toDouble())
+        return Math.min(dl, dr)
+    }
+
     private fun isAdClass(c: String): Boolean {
         val s = c.lowercase()
         return s.contains("adactivity") || s.contains(".ads.") || s.contains("vungle") ||
@@ -151,7 +157,8 @@ class QuizService : AccessibilityService() {
                 sb.append("package: ").append(rt.packageName).append("  window: ").append(lastClass).append("\n")
                 var c = 0
                 for (n in l) {
-                    if (c >= 150) break
+                    if (c >= 250) break
+                    if (n.r.height() < 20 && n.text.isEmpty() && n.desc.isEmpty()) continue
                     val cls = n.cls.substringAfterLast('.')
                     var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
                     if (line.length > 160) line = line.substring(0, 160)
@@ -340,7 +347,7 @@ class QuizService : AccessibilityService() {
                     label = n
                 }
             }
-            if (corner == null &&
+            if ((corner == null || cornerDist(n, w) < cornerDist(corner, w)) &&
                 n.r.top < 400 * sc &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
                 (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
@@ -354,6 +361,10 @@ class QuizService : AccessibilityService() {
             tapXY(target.r.centerX(), target.r.centerY())
             val kind = if (label != null) "label" else "icon"
             Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
+            if (adTries == 6 && !debugSaved) {
+                debugSaved = true
+                saveDebug(nodes)
+            }
         } else {
             Logger.add("ad: Close/Skip button nahi mila ($adTries) - Back dabaya")
             if (!debugSaved) {
