@@ -190,8 +190,10 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
-        val dm = resources.displayMetrics
-        val sc = dm.widthPixels / 1080f
+        val rb = Rect(); root.getBoundsInScreen(rb)
+        val sw = if (rb.width() > 0) rb.width() else resources.displayMetrics.widthPixels
+        val sh = if (rb.height() > 0) rb.height() else resources.displayMetrics.heightPixels
+        val sc = Math.min(sw, sh) / 1080f
 
         // Collect Gem & Continue
         for (n in nodes) {
@@ -265,7 +267,7 @@ class QuizService : AccessibilityService() {
         // Ad
         if (lastClass.contains("AdActivity")) {
             lastAdTime = now
-            adStep(nodes, now, sc, dm.widthPixels, dm.heightPixels)
+            adStep(nodes, now, sc, sw, sh)
         } else {
             wasAd = false
         }
