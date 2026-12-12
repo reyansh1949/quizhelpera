@@ -52,6 +52,7 @@ class QuizService : AccessibilityService() {
     private var lastNumberTap = 0L
     private var lastTap = 0L
     private var lastCollect = 0L
+    private var lastMegaOfferTap = 0L
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -218,43 +219,35 @@ class QuizService : AccessibilityService() {
             return
         }
 
-        val targetText = "Go to Mega Offer →"
-
-        val matches = root.findAccessibilityNodeInfosByText("Go to Mega Offer")
-        val target = matches?.firstOrNull {
-            it.text?.toString()?.trim()
-                ?.replace(Regex("\\s+"), " ") == targetText
-        }
-
-        if (target != null) {
-            var clickableNode: AccessibilityNodeInfo? = target
-            var depth = 0
-
-            while (clickableNode != null && !clickableNode.isClickable && depth < 8) {
-                clickableNode = clickableNode.parent
-                depth++
-            }
-
-            val clicked = clickableNode?.performAction(
-                AccessibilityNodeInfo.ACTION_CLICK
-            ) ?: false
-
-            if (clicked) {
-                Logger.add("Clicked: $targetText (accessibility)")
-            } else {
-                val r = Rect()
-                target.getBoundsInScreen(r)
-                if (!r.isEmpty) {
-                    tapXY(r.centerX(), r.centerY())
-                    Logger.add("Tapped: $targetText (coordinates)")
-                } else {
-                    Logger.add("Mega Offer button mila, bounds empty")
-                }
-            }
-        }
-
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
+
+        val targetText = "Go to Mega Offer"
+        val megaOffer = nodes.firstOrNull {
+            it.text.contains(targetText, ignoreCase = true) ||
+            it.desc.contains(targetText, ignoreCase = true)
+        }
+
+        if (megaOffer != null) {
+            Logger.add("Mega Offer found: click=${megaOffer.clickable}, bounds=${megaOffer.r}")
+
+            if (now - lastMegaOfferTap >= 2500L) {
+                lastMegaOfferTap = now
+                val clicked = megaOffer.node.performAction(
+                    AccessibilityNodeInfo.ACTION_CLICK
+                )
+                Logger.add("Mega Offer ACTION_CLICK result=$clicked")
+
+                if (!clicked) {
+                    tapXY(megaOffer.r.centerX(), megaOffer.r.centerY())
+                    Logger.add("Mega Offer coordinate tap sent")
+                }
+                return
+            }
+        } else {
+            Logger.add("Mega Offer not found in accessibility nodes")
+        }
+
         val rb = Rect(); root.getBoundsInScreen(rb)
         val sw = if (rb.width() > 0) rb.width() else resources.displayMetrics.widthPixels
         val sh = if (rb.height() > 0) rb.height() else resources.displayMetrics.heightPixels
