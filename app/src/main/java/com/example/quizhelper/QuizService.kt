@@ -79,6 +79,18 @@ class QuizService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    private fun isIgnoredIcon(n: N): Boolean {
+        val d = (n.desc + " " + n.text).lowercase()
+        return d.contains("mute") || d.contains("sound") || d.contains("volume") || d.contains("ad choices")
+    }
+
+    private fun nearIgnored(n: N, ig: List<N>): Boolean {
+        for (g in ig) {
+            if (n.r.contains(g.r.centerX(), g.r.centerY()) || g.r.contains(n.r.centerX(), n.r.centerY())) return true
+        }
+        return false
+    }
+
     private fun cornerDist(n: N, w: Int): Double {
         val dl = Math.hypot(n.r.centerX().toDouble(), n.r.centerY().toDouble())
         val dr = Math.hypot((w - n.r.centerX()).toDouble(), n.r.centerY().toDouble())
@@ -346,6 +358,7 @@ class QuizService : AccessibilityService() {
         lastAdTry = now
         adTries++
 
+        val ig = nodes.filter { isIgnoredIcon(it) }
         var label: N? = null
         var corner: N? = null
         for (n in nodes) {
@@ -361,7 +374,7 @@ class QuizService : AccessibilityService() {
                 }
             }
             if ((corner == null || cornerDist(n, w) < cornerDist(corner, w)) &&
-                n.r.top < 400 * sc &&
+                n.r.top < 400 * sc && !nearIgnored(n, ig) &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
                 (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
             ) {
