@@ -220,14 +220,37 @@ class QuizService : AccessibilityService() {
 
         val targetText = "Go to Mega Offer →"
 
-        val node = root.findAccessibilityNodeInfosByText(targetText)
-            ?.firstOrNull {
-                it.text?.toString()?.trim() == targetText && it.isClickable
+        val matches = root.findAccessibilityNodeInfosByText("Go to Mega Offer")
+        val target = matches?.firstOrNull {
+            it.text?.toString()?.trim()
+                ?.replace(Regex("\\s+"), " ") == targetText
+        }
+
+        if (target != null) {
+            var clickableNode: AccessibilityNodeInfo? = target
+            var depth = 0
+
+            while (clickableNode != null && !clickableNode.isClickable && depth < 8) {
+                clickableNode = clickableNode.parent
+                depth++
             }
 
-        if (node != null) {
-            val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            Logger.add(if (clicked) "Clicked: $targetText" else "Click failed: $targetText")
+            val clicked = clickableNode?.performAction(
+                AccessibilityNodeInfo.ACTION_CLICK
+            ) ?: false
+
+            if (clicked) {
+                Logger.add("Clicked: $targetText (accessibility)")
+            } else {
+                val r = Rect()
+                target.getBoundsInScreen(r)
+                if (!r.isEmpty) {
+                    tapXY(r.centerX(), r.centerY())
+                    Logger.add("Tapped: $targetText (coordinates)")
+                } else {
+                    Logger.add("Mega Offer button mila, bounds empty")
+                }
+            }
         }
 
         val nodes = ArrayList<N>()
