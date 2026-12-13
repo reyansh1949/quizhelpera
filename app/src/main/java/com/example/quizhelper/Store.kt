@@ -6,8 +6,26 @@ import java.io.File
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("qh", Context.MODE_PRIVATE)
 
-    fun appLink(c: Context): String = p(c).getString("appLink1", "") ?: ""
-    fun setAppLink(c: Context, v: String) { p(c).edit().putString("appLink1", v).apply() }
+    // Purane App Link 1 methods compatibility ke liye rakhe gaye hain.
+    fun appLink(c: Context): String = appLink(c, 1)
+
+    fun setAppLink(c: Context, v: String) {
+        setAppLink(c, 1, v)
+    }
+
+    fun appLink(c: Context, index: Int): String =
+        p(c).getString("appLink$index", "") ?: ""
+
+    fun setAppLink(c: Context, index: Int, value: String) {
+        p(c).edit().putString("appLink$index", value).apply()
+    }
+
+    fun appName(c: Context, index: Int): String =
+        p(c).getString("appName$index", "") ?: ""
+
+    fun setAppName(c: Context, index: Int, value: String) {
+        p(c).edit().putString("appName$index", value).apply()
+    }
 
     fun armPendingInstall(c: Context, packageId: String) {
         p(c).edit()

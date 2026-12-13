@@ -105,38 +105,75 @@ class MainActivity : Activity() {
 
         col.addView(label("Special Features"))
 
-        val appLinkTitle = label("App Link 1")
-        col.addView(appLinkTitle)
+        // App Link 1 se 20 tak
+        for (index in 1..20) {
+            col.addView(label("App Link $index"))
 
-        val appLinkRow = LinearLayout(this)
-        appLinkRow.orientation = LinearLayout.HORIZONTAL
+            val appLinkRow = LinearLayout(this)
+            appLinkRow.orientation = LinearLayout.HORIZONTAL
 
-        val appLinkInput = EditText(this)
-        appLinkInput.hint = "Paste URL here"
-        appLinkInput.setSingleLine(true)
-        appLinkInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        appLinkInput.setText(Store.appLink(this))
-        appLinkRow.addView(
-            appLinkInput,
-            LinearLayout.LayoutParams(0, dp(52), 1f)
-        )
+            val appLinkInput = EditText(this)
+            appLinkInput.hint = "Paste URL here"
+            appLinkInput.setSingleLine(true)
+            appLinkInput.inputType =
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            appLinkInput.setText(Store.appLink(this, index))
 
-        val saveAppLinkBtn = Button(this)
-        saveAppLinkBtn.text = "Save"
-        saveAppLinkBtn.setOnClickListener {
-            val value = appLinkInput.text.toString().trim()
-            if (value.isEmpty()) {
-                Toast.makeText(this, "App Link 1 khali hai", Toast.LENGTH_SHORT).show()
-            } else {
-                Store.setAppLink(this, value)
-                Toast.makeText(this, "App Link 1 saved", Toast.LENGTH_SHORT).show()
+            appLinkRow.addView(
+                appLinkInput,
+                LinearLayout.LayoutParams(0, dp(52), 1f)
+            )
+
+            val saveButton = Button(this)
+            saveButton.text = "Save"
+
+            appLinkRow.addView(
+                saveButton,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(52)
+                )
+            )
+
+            col.addView(appLinkRow)
+
+            val nameInput = EditText(this)
+            nameInput.hint = "App Name"
+            nameInput.setSingleLine(true)
+            nameInput.inputType =
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            nameInput.setText(Store.appName(this, index))
+
+            col.addView(
+                nameInput,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(52)
+                )
+            )
+
+            saveButton.setOnClickListener {
+                val url = appLinkInput.text.toString().trim()
+                val name = nameInput.text.toString().trim()
+
+                if (url.isEmpty() && name.isEmpty()) {
+                    Toast.makeText(
+                        this,
+                        "App Link aur App Name dono khali hain",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Store.setAppLink(this, index, url)
+                    Store.setAppName(this, index, name)
+
+                    Toast.makeText(
+                        this,
+                        "App Link $index saved",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
-        appLinkRow.addView(
-            saveAppLinkBtn,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52))
-        )
-        col.addView(appLinkRow)
 
         val sv = ScrollView(this)
         sv.addView(col)
