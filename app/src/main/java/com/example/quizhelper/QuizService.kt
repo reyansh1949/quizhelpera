@@ -62,6 +62,7 @@ class QuizService : AccessibilityService() {
     private var adTries = 0
     private var lastAdTry = 0L
     private var lastAdTime = 0L
+    private var lastTargetSeenAt = 0L
     private var backs = 0
     private var wasAd = false
     private var answersRaw = "\u0000"
@@ -213,7 +214,54 @@ class QuizService : AccessibilityService() {
 
         if (pkg != PKG) {
             wasAd = false
-            // ad par galti se click ho gaya to Play Store/Chrome khulta hai: Back se wapas
+
+            // App Link 1 se khule Play Store page par Install detect karo.
+            if (pkg == "com.android.vending") {
+                val expectedPackage = Store.pendingInstallPackage(this)
+                val pendingAt = Store.pendingInstallAt(this)
+                val age = now - pendingAt
+
+                // App Link session mein purana target timestamp use na ho.
+                if (expectedPackage.isNotEmpty()) {
+                    lastTargetSeenAt = 0L
+                }
+
+                if (expectedPackage.isNotEmpty() && pendingAt > 0L &&
+                    age in 0L..30000L
+                ) {
+                    val playNodes = ArrayList<N>()
+                    collect(root, playNodes, 0)
+
+                    val install = playNodes.firstOrNull {
+                        it.text.trim().equals("Install", ignoreCase = true) ||
+                        it.desc.trim().equals("Install", ignoreCase = true)
+                    }
+
+                    if (install != null) {
+                        Logger.add("Play Store Install found for App Link target: $expectedPackage")
+                        clickNode(install)
+                        Store.clearPendingInstall(this)
+                    }
+                    return
+                }
+
+                if (expectedPackage.isNotEmpty() && age > 30000L) {
+                    Store.clearPendingInstall(this)
+                    Logger.add("Play Store install session expired")
+                }
+
+                // Target app ke andar se Play Store khula ho to Back.
+                if (lastTargetSeenAt > 0L &&
+                    now - lastTargetSeenAt < 20000L
+                ) {
+                    lastTargetSeenAt = 0L
+                    back()
+                    Logger.add("Target app se Play Store khula, Back dabaya")
+                    return
+                }
+            }
+
+            // Existing ad ke baad Play Store/Chrome Back logic.
             if ((pkg == "com.android.vending" || pkg == "com.android.chrome") &&
                 now - lastAdTime < 20000L && backs < 3
             ) {
@@ -223,6 +271,8 @@ class QuizService : AccessibilityService() {
             }
             return
         }
+
+        lastTargetSeenAt = now
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)

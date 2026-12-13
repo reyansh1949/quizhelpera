@@ -9,6 +9,26 @@ object Store {
     fun appLink(c: Context): String = p(c).getString("appLink1", "") ?: ""
     fun setAppLink(c: Context, v: String) { p(c).edit().putString("appLink1", v).apply() }
 
+    fun armPendingInstall(c: Context, packageId: String) {
+        p(c).edit()
+            .putString("pendingInstallPackage", packageId)
+            .putLong("pendingInstallAt", android.os.SystemClock.elapsedRealtime())
+            .apply()
+    }
+
+    fun pendingInstallPackage(c: Context): String =
+        p(c).getString("pendingInstallPackage", "") ?: ""
+
+    fun pendingInstallAt(c: Context): Long =
+        p(c).getLong("pendingInstallAt", 0L)
+
+    fun clearPendingInstall(c: Context) {
+        p(c).edit()
+            .remove("pendingInstallPackage")
+            .remove("pendingInstallAt")
+            .apply()
+    }
+
     fun enabled(c: Context): Boolean = p(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) { p(c).edit().putBoolean("enabled", v).apply() }
 

@@ -229,7 +229,20 @@ class MainActivity : Activity() {
 
             val target = if (saved.contains("://")) saved else "https://$saved"
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+                val uri = android.net.Uri.parse(target)
+                val packageId = uri.getQueryParameter("id")?.trim().orEmpty()
+                val validPackageId =
+                    packageId.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+
+                if (validPackageId) {
+                    Store.armPendingInstall(this, packageId)
+                    Toast.makeText(this, "Target app: $packageId", Toast.LENGTH_SHORT).show()
+                } else {
+                    Store.clearPendingInstall(this)
+                    Toast.makeText(this, "URL mein id=package.name nahi mila", Toast.LENGTH_LONG).show()
+                }
+
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
             } catch (e: Exception) {
                 Toast.makeText(this, "Link open nahi hua: ${e.message}", Toast.LENGTH_LONG).show()
             }
