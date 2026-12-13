@@ -1,6 +1,7 @@
 package com.example.quizhelper
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
@@ -56,7 +57,7 @@ class QuizService : AccessibilityService() {
     private var lastCollect = 0L
     private var lastMegaOfferTap = 0L
     private var lastStartOfferTap = 0L
-    private var startOfferTapCount = 0
+    private var lastGoBackLaunch = 0L
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -226,6 +227,29 @@ class QuizService : AccessibilityService() {
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
 
+        // Go Back sirf detect karna hai; button par click/tap bilkul nahi karna.
+        val goBackButton = nodes.firstOrNull {
+            it.text.trim().equals("Go Back", ignoreCase = true) ||
+            it.desc.trim().equals("Go Back", ignoreCase = true)
+        }
+        if (goBackButton != null && now - lastGoBackLaunch >= 5000L) {
+            lastGoBackLaunch = now
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+            if (launch != null) {
+                launch.putExtra("AUTO_OPEN_APP_LINK_1", true)
+                launch.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                Logger.add("Go Back detect hua; button ko tap kiye bina QuizHelper open kar rahe hain")
+                startActivity(launch)
+            } else {
+                Logger.add("QuizHelper launch intent nahi mila")
+            }
+            return
+        }
+
         // Mega Offer aur Super Offer screens ki alag scroll detection
         val megaScreen = nodes.any {
             it.text.trim().equals("Mega Offer", ignoreCase = true)
@@ -289,26 +313,20 @@ class QuizService : AccessibilityService() {
             Logger.add("Mega Offer not found in accessibility nodes")
         }
 
-        // Start Offer: pehle aur doosre button ko alag-alag tap karo
-        val startOffers = nodes.filter {
+        // Start Offer: visible button ko har 500ms par repeat tap karo
+        val startOffer = nodes.firstOrNull {
             it.cls.endsWith("Button") &&
             it.text.trim().equals("Start Offer", ignoreCase = true)
-        }.sortedBy { it.r.centerY() }
+        }
 
-        if (startOffers.isEmpty()) {
-            startOfferTapCount = 0
-        } else if (startOfferTapCount < 2 &&
-                   startOfferTapCount < startOffers.size &&
-                   now - lastStartOfferTap >= 500L) {
-            val startOffer = startOffers[startOfferTapCount]
+        if (startOffer != null && now - lastStartOfferTap >= 500L) {
             lastStartOfferTap = now
             val x = startOffer.r.centerX()
             val y = startOffer.r.centerY()
-            startOfferTapCount++
-            Logger.add("Start Offer ${startOfferTapCount}/2 tap: x=$x y=$y")
+            Logger.add("Start Offer repeat tap: x=$x y=$y")
             tapXY(x, y)
             return
-        } else if (startOfferTapCount < 2) {
+        } else if (startOffer != null) {
             return
         }
 
