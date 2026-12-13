@@ -63,6 +63,7 @@ class QuizService : AccessibilityService() {
     private var lastAdTry = 0L
     private var lastAdTime = 0L
     private var lastTargetSeenAt = 0L
+    private var lastVivoOpenAt = 0L
     private var backs = 0
     private var wasAd = false
     private var answersRaw = "\u0000"
@@ -214,6 +215,51 @@ class QuizService : AccessibilityService() {
 
         if (pkg != PKG) {
             wasAd = false
+        if (pkg == "com.vivo.appstore" &&
+            (lastVivoOpenAt == 0L || now - lastVivoOpenAt >= 600000L)
+        ) {
+            val vivoNodes = ArrayList<N>()
+            collect(root, vivoNodes, 0)
+
+            val openButton = vivoNodes.firstOrNull {
+                it.cls.endsWith("Button") &&
+                it.desc.trim().equals("Open", ignoreCase = true) &&
+                it.r.left == 562 &&
+                it.r.top == 543 &&
+                it.r.right == 1008 &&
+                it.r.bottom == 681
+            }
+
+            if (openButton != null) {
+                lastVivoOpenAt = now
+                clickNode(openButton)
+                Logger.add("Vivo App Store Open button tapped")
+
+                handler.postDelayed({
+                    try {
+                        val launchIntent =
+                            packageManager.getLaunchIntentForPackage(PKG)
+
+                        if (launchIntent != null) {
+                            launchIntent.addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            )
+                            startActivity(launchIntent)
+                            Logger.add("2.2 minutes complete: target app launched")
+                        } else {
+                            Logger.add("Target app launch intent nahi mila")
+                        }
+                    } catch (e: Exception) {
+                        Logger.add("Target app launch error: " + e.message)
+                    }
+                }, 132000L)
+
+                return
+            }
+        }
+
 
             // App Link 1 se khule Play Store page par Install detect karo.
             if (pkg == "com.android.vending") {
