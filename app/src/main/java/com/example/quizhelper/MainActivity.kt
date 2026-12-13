@@ -103,6 +103,8 @@ class MainActivity : Activity() {
         }
         col.addView(developerSettingsBtn)
 
+        col.addView(label("Special Features"))
+
         val appLinkTitle = label("App Link 1")
         col.addView(appLinkTitle)
 
