@@ -103,7 +103,22 @@ class MainActivity : Activity() {
         }
         col.addView(developerSettingsBtn)
 
-        col.addView(label("Special Features"))
+        val specialFeaturesRow = LinearLayout(this)
+        specialFeaturesRow.orientation = LinearLayout.HORIZONTAL
+        val specialFeaturesTitle = label("Special Features")
+        specialFeaturesRow.addView(
+            specialFeaturesTitle,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val resetAppLinksButton = Button(this)
+        resetAppLinksButton.text = "Reset"
+        resetAppLinksButton.setOnClickListener {
+            Store.resetAppLinksAndInstalledApps(this)
+            Toast.makeText(this, "App Links, App Names and Installed Apps reset", Toast.LENGTH_LONG).show()
+            recreate()
+        }
+        specialFeaturesRow.addView(resetAppLinksButton)
+        col.addView(specialFeaturesRow)
 
         // App Link 1 se 20 tak
         for (index in 1..20) {
@@ -256,13 +271,23 @@ class MainActivity : Activity() {
     }
 
     private fun openSavedLinkIfRequested(source: Intent?) {
-        if (source?.getBooleanExtra("AUTO_OPEN_APP_LINK_1", false) != true) return
-        source.removeExtra("AUTO_OPEN_APP_LINK_1")
+        val shouldOpenNext = source?.getBooleanExtra("AUTO_OPEN_NEXT_APP_LINK", false) == true
+        val shouldOpenLegacy = source?.getBooleanExtra("AUTO_OPEN_APP_LINK_1", false) == true
+        if (!shouldOpenNext && !shouldOpenLegacy) return
+        source?.removeExtra("AUTO_OPEN_NEXT_APP_LINK")
+        source?.removeExtra("AUTO_OPEN_APP_LINK_1")
 
         handler.postDelayed({
-            val saved = Store.appLink(this).trim()
+            val linkIndex = if (shouldOpenNext) Store.nextAppLinkIndex(this) else 1
+            if (linkIndex !in 1..20) {
+                Logger.init(applicationContext)
+                Logger.add("App Link sequence complete: all 20 links processed")
+                Toast.makeText(this, "All 20 App Links complete. Press Reset to start again.", Toast.LENGTH_LONG).show()
+                return@postDelayed
+            }
+            val saved = Store.appLink(this, linkIndex).trim()
             if (saved.isEmpty()) {
-                Toast.makeText(this, "Pehle App Link 1 save karo", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Pehle App Link $linkIndex save karo", Toast.LENGTH_LONG).show()
                 return@postDelayed
             }
 
@@ -294,7 +319,7 @@ class MainActivity : Activity() {
                         Store.armPendingInstall(this, packageId)
                         Store.setFirstInstallExpectedPackage(this, packageId)
                         Store.startFirstInstallTracking(this)
-                        Logger.add("App Link opened; waiting only for: $packageId")
+                        Logger.add("App Link $linkIndex opened; waiting only for: $packageId")
                         Toast.makeText(this, "Target app: $packageId", Toast.LENGTH_SHORT).show()
                     }
                 } else {
@@ -308,7 +333,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 Store.stopFirstInstallTracking(this)
                 Logger.init(applicationContext)
-                Logger.add("App Link 1 open failed; install tracking stopped")
+                Logger.add("App Link $linkIndex open failed; install tracking stopped")
                 Toast.makeText(this, "Link open nahi hua: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }, 700L)

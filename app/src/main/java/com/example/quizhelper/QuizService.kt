@@ -395,7 +395,9 @@ class QuizService : AccessibilityService() {
         if (myOffersAdded) {
             if (!myOffersAddedBack) {
                 myOffersAddedBack = true
-                Logger.add("My Offers confirmation detected: Back pressed")
+                val completedIndex = Store.nextAppLinkIndex(this)
+                Store.advanceAppLinkIndex(this)
+                Logger.add("My Offers confirmation detected for App Link $completedIndex; next link: ${Store.nextAppLinkIndex(this)}")
                 back()
             }
             return
@@ -413,7 +415,7 @@ class QuizService : AccessibilityService() {
             lastGoBackLaunch = now
             val launch = packageManager.getLaunchIntentForPackage(packageName)
             if (launch != null) {
-                launch.putExtra("AUTO_OPEN_APP_LINK_1", true)
+                launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
                 launch.addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or

@@ -27,6 +27,33 @@ object Store {
         p(c).edit().putString("appName$index", value).apply()
     }
 
+    fun nextAppLinkIndex(c: Context): Int =
+        p(c).getInt("nextAppLinkIndex", 1).coerceIn(1, 21)
+
+    fun advanceAppLinkIndex(c: Context) {
+        val prefs = p(c)
+        val current = prefs.getInt("nextAppLinkIndex", 1).coerceIn(1, 21)
+        prefs.edit().putInt("nextAppLinkIndex", (current + 1).coerceAtMost(21)).apply()
+    }
+
+    @Synchronized
+    fun resetAppLinksAndInstalledApps(c: Context) {
+        val editor = p(c).edit()
+        for (index in 1..20) {
+            editor.remove("appLink$index")
+            editor.remove("appName$index")
+        }
+        editor.putInt("nextAppLinkIndex", 1)
+            .putBoolean("trackFirstInstall", false)
+            .remove("firstInstallExpectedPackage")
+            .remove("pendingInstallPackage")
+            .remove("pendingInstallAt")
+            .remove("trackedInstalledApps")
+            .remove("firstInstalledAppToLaunch")
+            .remove("targetGameLaunchAt")
+            .commit()
+    }
+
     fun armPendingInstall(c: Context, packageId: String) {
         p(c).edit()
             .putString("pendingInstallPackage", packageId)
