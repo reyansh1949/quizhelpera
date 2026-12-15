@@ -273,17 +273,36 @@ class MainActivity : Activity() {
                 val validPackageId =
                     packageId.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
 
+                Logger.init(applicationContext)
+
                 if (validPackageId) {
-                    Store.armPendingInstall(this, packageId)
-                    Toast.makeText(this, "Target app: $packageId", Toast.LENGTH_SHORT).show()
+                    // Purani tracking ko pehle band karo.
+                    Store.stopFirstInstallTracking(this)
+
+                    val alreadyInstalled = try {
+                        packageManager.getApplicationInfo(packageId, 0)
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+
+                    if (alreadyInstalled) {
+                        Store.clearPendingInstall(this)
+                        Logger.add("App Link target already installed; install tracking not started: $packageId")
+                        Toast.makeText(this, "Target app already installed", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Store.armPendingInstall(this, packageId)
+                        Store.setFirstInstallExpectedPackage(this, packageId)
+                        Store.startFirstInstallTracking(this)
+                        Logger.add("App Link opened; waiting only for: $packageId")
+                        Toast.makeText(this, "Target app: $packageId", Toast.LENGTH_SHORT).show()
+                    }
                 } else {
+                    Store.stopFirstInstallTracking(this)
                     Store.clearPendingInstall(this)
+                    Logger.add("Invalid App Link package ID; install tracking not started")
                     Toast.makeText(this, "URL mein id=package.name nahi mila", Toast.LENGTH_LONG).show()
                 }
-
-                Store.startFirstInstallTracking(this)
-                Logger.init(applicationContext)
-                Logger.add("App Link 1 opened; waiting for the first new app install")
 
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
             } catch (e: Exception) {

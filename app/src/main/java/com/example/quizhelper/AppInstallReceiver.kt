@@ -8,13 +8,32 @@ class AppInstallReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_PACKAGE_ADDED) return
-        if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
 
-        val packageId = intent.data?.schemeSpecificPart ?: return
-        if (packageId == context.packageName) return
+        Logger.init(context.applicationContext)
 
-        // If no App Link session is active, ignore this installation.
-        if (!Store.captureFirstTrackedInstall(context, packageId)) return
+        val packageId = intent.data?.schemeSpecificPart
+        if (packageId.isNullOrEmpty()) {
+            Logger.add("PACKAGE_ADDED received without package ID")
+            return
+        }
+
+        val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+        Logger.add("PACKAGE_ADDED received | Package: $packageId | Replacing: $replacing")
+
+        if (replacing) {
+            Logger.add("Install ignored: app update/replacement")
+            return
+        }
+
+        if (packageId == context.packageName) {
+            Logger.add("Install ignored: QuizHelper itself")
+            return
+        }
+
+        if (!Store.captureFirstTrackedInstall(context, packageId)) {
+            Logger.add("Install ignored: no active first-install tracking | Package: $packageId")
+            return
+        }
 
         val appName = try {
             val info = context.packageManager.getApplicationInfo(packageId, 0)
@@ -24,8 +43,6 @@ class AppInstallReceiver : BroadcastReceiver() {
         }
 
         Store.queueFirstInstalledAppLaunch(context, packageId)
-
-        Logger.init(context.applicationContext)
         Logger.add("FIRST APP INSTALLED | App: $appName | Package: $packageId")
         Logger.add("Newly installed app queued for automatic launch")
     }

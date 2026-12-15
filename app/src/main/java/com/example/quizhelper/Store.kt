@@ -55,13 +55,33 @@ object Store {
 
     @Synchronized
     fun stopFirstInstallTracking(c: Context) {
-        p(c).edit().putBoolean("trackFirstInstall", false).commit()
+        p(c).edit()
+            .putBoolean("trackFirstInstall", false)
+            .remove("firstInstallExpectedPackage")
+            .commit()
+    }
+
+    fun isFirstInstallTracking(c: Context): Boolean =
+        p(c).getBoolean("trackFirstInstall", false)
+
+    fun setFirstInstallExpectedPackage(c: Context, packageId: String) {
+        p(c).edit().putString("firstInstallExpectedPackage", packageId).commit()
+    }
+
+    fun firstInstallExpectedPackage(c: Context): String =
+        p(c).getString("firstInstallExpectedPackage", "") ?: ""
+
+    fun clearFirstInstallExpectedPackage(c: Context) {
+        p(c).edit().remove("firstInstallExpectedPackage").commit()
     }
 
     @Synchronized
     fun captureFirstTrackedInstall(c: Context, packageId: String): Boolean {
         val prefs = p(c)
         if (!prefs.getBoolean("trackFirstInstall", false)) return false
+
+        val expectedPackage = prefs.getString("firstInstallExpectedPackage", "") ?: ""
+        if (expectedPackage.isEmpty() || expectedPackage != packageId) return false
 
         val apps = prefs.getStringSet("trackedInstalledApps", emptySet())
             ?.toMutableSet() ?: mutableSetOf()
@@ -71,6 +91,7 @@ object Store {
         return prefs.edit()
             .putStringSet("trackedInstalledApps", apps)
             .putBoolean("trackFirstInstall", false)
+            .remove("firstInstallExpectedPackage")
             .commit()
     }
 

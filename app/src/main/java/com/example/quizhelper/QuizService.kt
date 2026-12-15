@@ -213,6 +213,24 @@ class QuizService : AccessibilityService() {
 
         val now = SystemClock.elapsedRealtime()
 
+        // PACKAGE_ADDED broadcast miss ho jaye to expected App Link package poll karo.
+        val expectedInstall = Store.firstInstallExpectedPackage(this)
+        if (expectedInstall.isNotEmpty() && Store.isFirstInstallTracking(this)) {
+            try {
+                packageManager.getApplicationInfo(expectedInstall, 0)
+
+                if (Store.captureFirstTrackedInstall(this, expectedInstall)) {
+                    Store.queueFirstInstalledAppLaunch(this, expectedInstall)
+                    Logger.add("FIRST APP INSTALLED | Package: $expectedInstall | Detected by package polling")
+                    Logger.add("Newly installed app queued for automatic launch")
+                }
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                // App abhi install nahi hui; next service tick mein dobara check hoga.
+            } catch (e: Exception) {
+                Logger.add("Install polling error for $expectedInstall: " + e.message)
+            }
+        }
+
         // First detected app ko open karo.
         val pendingApp = Store.pendingFirstInstalledApp(this)
         if (pendingApp.isNotEmpty()) {
