@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 class QuizService : AccessibilityService() {
     private var megaScreenScrolled = false
     private var superScreenScrolled = false
+    private var myOffersAddedBack = false
 
     class N(
         val cls: String,
@@ -380,6 +381,27 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
+
+        // My Offers confirmation: press Back once.
+        val myOffersAddedMessage =
+            "Your app has been added to My Offers. Complete milestones to earn more coins!"
+
+        val myOffersAdded = nodes.any {
+            it.text.contains(myOffersAddedMessage, ignoreCase = true) ||
+            it.desc.contains(myOffersAddedMessage, ignoreCase = true)
+        }
+
+        if (myOffersAdded) {
+            if (!myOffersAddedBack) {
+                myOffersAddedBack = true
+                Logger.add("My Offers confirmation detected: Back pressed")
+                back()
+            }
+            return
+        } else {
+            myOffersAddedBack = false
+        }
+
 
         // Go Back sirf detect karna hai; button par click/tap bilkul nahi karna.
         val goBackButton = nodes.firstOrNull {
