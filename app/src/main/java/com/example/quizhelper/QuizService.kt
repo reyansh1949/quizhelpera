@@ -64,6 +64,9 @@ class QuizService : AccessibilityService() {
     private var lastAdTime = 0L
     private var lastTargetSeenAt = 0L
     private var lastVivoOpenAt = 0L
+    private var scheduledTargetLaunchPending = false
+    private var targetLaunchWarmupUntil = 0L
+
     private var backs = 0
     private var wasAd = false
     private var answersRaw = "\u0000"
@@ -246,8 +249,9 @@ class QuizService : AccessibilityService() {
                                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                                 Intent.FLAG_ACTIVITY_SINGLE_TOP
                             )
+                            scheduledTargetLaunchPending = true
                             startActivity(launchIntent)
-                            Logger.add("2.2 minutes complete: target app launched")
+                            Logger.add("2.2 minutes complete: target app launched; 5-second wait pending")
                         } else {
                             Logger.add("Target app launch intent nahi mila")
                         }
@@ -319,6 +323,21 @@ class QuizService : AccessibilityService() {
         }
 
         lastTargetSeenAt = now
+
+        // Scheduled target launch: 5 seconds tak koi action nahi.
+        if (scheduledTargetLaunchPending) {
+            scheduledTargetLaunchPending = false
+            targetLaunchWarmupUntil = now + 5000L
+            Logger.add("Target app opened: 5-second no-action wait started")
+            return
+        }
+
+        if (targetLaunchWarmupUntil > 0L) {
+            if (now < targetLaunchWarmupUntil) return
+
+            targetLaunchWarmupUntil = 0L
+            Logger.add("5-second wait complete: normal detection resumed")
+        }
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
