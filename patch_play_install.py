@@ -3,29 +3,26 @@ from datetime import datetime
 import shutil
 
 base = Path("app/src/main/java/com/example/quizhelper")
-files = ["Store.kt", "MainActivity.kt", "QuizService.kt"]
+store = base / "Store.kt"
+activity = base / "MainActivity.kt"
+service = base / "QuizService.kt"
 
 stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-backup = Path.home() / "quizhelper_backups" / f"before_play_install_{stamp}"
+backup = Path.home() / "quizhelper_backups" / f"before_play_install_fix_{stamp}"
 backup.mkdir(parents=True, exist_ok=True)
 
-for name in files:
-    src = base / name
-    if not src.exists():
-        raise SystemExit(f"ERROR: File nahi mili: {src}")
-    shutil.copy2(src, backup / name)
+files = (store, activity, service)
+for p in files:
+    if not p.exists():
+        raise SystemExit(f"Missing: {p}")
 
-def replace_once(content, old, new, name):
-    count = content.count(old)
-    if count != 1:
-        raise SystemExit(f"ERROR: {name}: expected 1 matching block, found {count}. Koi source file change nahi ki.")
-    return content.replace(old, new, 1)
+for p in files:
+    shutil.copy2(p, backup / p.name)
 
-# Store.kt
-p = base / "Store.kt"
-s = p.read_text()
-old = '    fun setAppLink(c: Context, v: String) { p(c).edit().putString("appLink1", v).apply() }\n'
-new = old + '''
+s = store.read_text()
+anchor = '    fun setAppLink(c: Context, v: String) { p(c).edit().putString("appLink1", v).apply() }\n'
+
+addition = '''
     fun armPendingInstall(c: Context, packageId: String) {
         p(c).edit()
             .putString("pendingInstallPackage", packageId)
@@ -46,17 +43,18 @@ new = old + '''
             .apply()
     }
 '''
-s = replace_once(s, old, new, "Store.kt")
-p.write_text(s)
 
-# MainActivity.kt
-p = base / "MainActivity.kt"
-s = p.read_text()
+if s.count(anchor) != 1:
+    raise SystemExit("Store.kt anchor mismatch. No source files changed.")
+s = s.replace(anchor, anchor + addition, 1)
+
+a = activity.read_text()
 old = '''            val target = if (saved.contains("://")) saved else "https://$saved"
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target)))
             } catch (e: Exception) {
 '''
+
 new = '''            val target = if (saved.contains("://")) saved else "https://$saved"
             try {
                 val uri = android.net.Uri.parse(target)
@@ -66,82 +64,117 @@ new = '''            val target = if (saved.contains("://")) saved else "https:/
 
                 if (validPackageId) {
                     Store.armPendingInstall(this, packageId)
-                    Toast.makeText(
-                        this,
-                        "Play Store target saved: $packageId",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(this, "Target app: $packageId", Toast.LENGTH_SHORT).show()
                 } else {
                     Store.clearPendingInstall(this)
-                    Toast.makeText(
-                        this,
-                        "Install automation ke liye Play Store URL mein id=package.name hona chahiye",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(this, "URL mein id=package.name nahi mila", Toast.LENGTH_LONG).show()
                 }
 
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
             } catch (e: Exception) {
 '''
-s = replace_once(s, old, new, "MainActivity.kt")
-p.write_text(s)
 
-# QuizService.kt
-p = base / "QuizService.kt"
-s = p.read_text()
+if a.count(old) != 1:
+    raise SystemExit("MainActivity.kt anchor mismatch. No source files changed.")
+a = a.replace(old, new, 1)
+
+q = service.read_text()
+
+anchor = '    private var lastAdTime = 0L\n'
+if q.count(anchor) != 1:
+    raise SystemExit("QuizService lastAdTime anchor mismatch. No source files changed.")
+
+q = q.replace(
+    anchor,
+    anchor + '    private var lastTargetSeenAt = 0L\n',
+    1
+)
+
 old = '''        if (pkg != PKG) {
             wasAd = false
-'''
-new = '''        // App Link 1 se khole gaye Play Store page par Install detect karo.
-        // Sirf saved Play Store URL ke package ID ke saath armed session mein.
-        if (pkg == "com.android.vending") {
-            val expectedPackage = Store.pendingInstallPackage(this)
-            val pendingAt = Store.pendingInstallAt(this)
-            val pendingAge = now - pendingAt
-
-            if (expectedPackage.isNotEmpty() && pendingAge in 0L..30000L) {
-                val playNodes = ArrayList<N>()
-                collect(root, playNodes, 0)
-
-                val installLabel = playNodes.firstOrNull {
-                    it.text.trim().equals("Install", ignoreCase = true) ||
-                    it.desc.trim().equals("Install", ignoreCase = true)
-                }
-
-                if (installLabel != null) {
-                    val cx = installLabel.r.centerX()
-                    val cy = installLabel.r.centerY()
-
-                    val clickableParent = playNodes
-                        .filter { it.clickable && it.r.contains(cx, cy) }
-                        .minByOrNull {
-                            it.r.width().toLong() * it.r.height().toLong()
-                        }
-
-                    if (clickableParent != null) {
-                        clickNode(clickableParent)
-                    } else {
-                        tapXY(cx, cy)
-                    }
-
-                    Store.clearPendingInstall(this)
-                    lastAdTime = 0L
-                    Logger.add("App Link target=$expectedPackage; Play Store Install button tapped")
-                }
-                return
+            // ad par galti se click ho gaya to Play Store/Chrome khulta hai: Back se wapas
+            if ((pkg == "com.android.vending" || pkg == "com.android.chrome") &&
+                now - lastAdTime < 20000L && backs < 3
+            ) {
+                backs++
+                back()
+                Logger.add("ad ke baad Play Store/Chrome khula, Back dabaya ($backs)")
             }
-
-            if (expectedPackage.isNotEmpty() && pendingAge > 30000L) {
-                Store.clearPendingInstall(this)
-                Logger.add("Play Store pending install session expired")
-            }
+            return
         }
 
-        if (pkg != PKG) {
-            wasAd = false
+        val nodes = ArrayList<N>()
 '''
-s = replace_once(s, old, new, "QuizService.kt")
-p.write_text(s)
 
-print("SUCCESS: App Link Play Store Install logic patched.")
+new = '''        if (pkg != PKG) {
+            wasAd = false
+
+            // App Link 1 se khule Play Store page par Install detect karo.
+            if (pkg == "com.android.vending") {
+                val expectedPackage = Store.pendingInstallPackage(this)
+                val pendingAt = Store.pendingInstallAt(this)
+                val age = now - pendingAt
+
+                if (expectedPackage.isNotEmpty() && pendingAt > 0L &&
+                    age in 0L..30000L
+                ) {
+                    val playNodes = ArrayList<N>()
+                    collect(root, playNodes, 0)
+
+                    val install = playNodes.firstOrNull {
+                        it.text.trim().equals("Install", ignoreCase = true) ||
+                        it.desc.trim().equals("Install", ignoreCase = true)
+                    }
+
+                    if (install != null) {
+                        Logger.add("Play Store Install found for App Link target: $expectedPackage")
+                        clickNode(install)
+                        Store.clearPendingInstall(this)
+                    }
+                    return
+                }
+
+                if (expectedPackage.isNotEmpty() && age > 30000L) {
+                    Store.clearPendingInstall(this)
+                    Logger.add("Play Store install session expired")
+                }
+
+                // Target app ke andar se Play Store khula ho to Back.
+                if (lastTargetSeenAt > 0L &&
+                    now - lastTargetSeenAt < 20000L
+                ) {
+                    lastTargetSeenAt = 0L
+                    back()
+                    Logger.add("Target app se Play Store khula, Back dabaya")
+                    return
+                }
+            }
+
+            // Existing ad ke baad Play Store/Chrome Back logic.
+            if ((pkg == "com.android.vending" || pkg == "com.android.chrome") &&
+                now - lastAdTime < 20000L && backs < 3
+            ) {
+                backs++
+                back()
+                Logger.add("ad ke baad Play Store/Chrome khula, Back dabaya ($backs)")
+            }
+            return
+        }
+
+        lastTargetSeenAt = now
+
+        val nodes = ArrayList<N>()
+'''
+
+if q.count(old) != 1:
+    raise SystemExit("QuizService main branch anchor mismatch. No source files changed.")
+
+q = q.replace(old, new, 1)
+
+# Write only after all checks have passed.
+store.write_text(s)
+activity.write_text(a)
+service.write_text(q)
+
+print("SUCCESS: Both Play Store behaviors patched.")
 print(f"Backup: {backup}")

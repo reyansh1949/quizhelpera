@@ -560,7 +560,7 @@ class QuizService : AccessibilityService() {
             val bh = n.r.height()
             if (bw <= 0 || bh <= 0) continue
             if (n.r.right <= 0 || n.r.left >= w || n.r.bottom <= 0 || n.r.top >= h) continue
-            if (label == null) {
+            if ((label == null || cornerDist(n, w) < cornerDist(label, w)) && n.r.centerY() < h / 2) {
                 val t = n.text.trim().lowercase()
                 val d = n.desc.trim().lowercase()
                 if ((t.isNotEmpty() && AD_LABELS.contains(t)) || (d.isNotEmpty() && AD_LABELS.contains(d))) {
