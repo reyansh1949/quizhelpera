@@ -47,6 +47,43 @@ object Store {
             .apply()
     }
 
+    // App Link session: capture only the first newly installed app.
+    @Synchronized
+    fun startFirstInstallTracking(c: Context) {
+        p(c).edit().putBoolean("trackFirstInstall", true).commit()
+    }
+
+    @Synchronized
+    fun stopFirstInstallTracking(c: Context) {
+        p(c).edit().putBoolean("trackFirstInstall", false).commit()
+    }
+
+    @Synchronized
+    fun captureFirstTrackedInstall(c: Context, packageId: String): Boolean {
+        val prefs = p(c)
+        if (!prefs.getBoolean("trackFirstInstall", false)) return false
+
+        val apps = prefs.getStringSet("trackedInstalledApps", emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
+
+        apps.add(packageId)
+
+        return prefs.edit()
+            .putStringSet("trackedInstalledApps", apps)
+            .putBoolean("trackFirstInstall", false)
+            .commit()
+    }
+
+    fun trackedInstalledApps(c: Context): List<String> =
+        p(c).getStringSet("trackedInstalledApps", emptySet())
+            ?.toList()
+            ?.sorted() ?: emptyList()
+
+    @Synchronized
+    fun clearTrackedInstalledApps(c: Context) {
+        p(c).edit().remove("trackedInstalledApps").commit()
+    }
+
     fun enabled(c: Context): Boolean = p(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) { p(c).edit().putBoolean("enabled", v).apply() }
 

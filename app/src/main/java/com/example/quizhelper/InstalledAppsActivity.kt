@@ -2,9 +2,9 @@ package com.example.quizhelper
 
 import android.app.Activity
 import android.os.Bundle
-import android.widget.*
 import android.text.Editable
 import android.text.TextWatcher
+import android.widget.*
 
 class InstalledAppsActivity : Activity() {
 
@@ -52,8 +52,18 @@ class InstalledAppsActivity : Activity() {
         refresh.text = "Refresh"
         refresh.setOnClickListener { loadApps() }
 
+        val clear = Button(this)
+        clear.text = "Clear"
+        clear.setOnClickListener {
+            Store.clearTrackedInstalledApps(this)
+            search.setText("")
+            loadApps()
+            Toast.makeText(this, "Installed Apps list cleared", Toast.LENGTH_SHORT).show()
+        }
+
         actions.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(refresh, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(clear, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
 
         list = LinearLayout(this)
@@ -61,11 +71,7 @@ class InstalledAppsActivity : Activity() {
 
         val scroll = ScrollView(this)
         scroll.addView(list)
-
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -87,16 +93,17 @@ class InstalledAppsActivity : Activity() {
             return
         }
 
-        val pm = packageManager
         val query = search.text.toString().trim().lowercase()
 
-        val apps = pm.getInstalledApplications(0)
-            .filter {
-                it.packageName != packageName
-            }
-            .map {
-                val label = pm.getApplicationLabel(it).toString()
-                Pair(label, it.packageName)
+        val apps = Store.trackedInstalledApps(this)
+            .map { packageId ->
+                val appName = try {
+                    val info = packageManager.getApplicationInfo(packageId, 0)
+                    packageManager.getApplicationLabel(info).toString()
+                } catch (_: Exception) {
+                    packageId
+                }
+                Pair(appName, packageId)
             }
             .filter {
                 it.first.lowercase().contains(query) ||
@@ -104,12 +111,12 @@ class InstalledAppsActivity : Activity() {
             }
             .sortedBy { it.first.lowercase() }
 
-        count.text = "Installed Apps: ${apps.size}"
+        count.text = "Captured Apps: ${apps.size}"
         list.removeAllViews()
 
         if (apps.isEmpty()) {
             val empty = TextView(this)
-            empty.text = "No apps found"
+            empty.text = "No tracked apps yet"
             empty.setPadding(0, dp(16), 0, dp(16))
             list.addView(empty)
             return
@@ -125,20 +132,17 @@ class InstalledAppsActivity : Activity() {
             appName.textSize = 16f
             appName.setTypeface(null, android.graphics.Typeface.BOLD)
 
-            val packageNameView = TextView(this)
-            packageNameView.text = packageId
-            packageNameView.textSize = 12f
+            val packageView = TextView(this)
+            packageView.text = packageId
+            packageView.textSize = 12f
 
             item.addView(appName)
-            item.addView(packageNameView)
+            item.addView(packageView)
             list.addView(item)
 
             val divider = android.view.View(this)
             divider.setBackgroundColor(0xFFCCCCCC.toInt())
-            list.addView(
-                divider,
-                LinearLayout.LayoutParams(-1, dp(1))
-            )
+            list.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
         }
     }
 

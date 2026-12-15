@@ -281,8 +281,15 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "URL mein id=package.name nahi mila", Toast.LENGTH_LONG).show()
                 }
 
+                Store.startFirstInstallTracking(this)
+                Logger.init(applicationContext)
+                Logger.add("App Link 1 opened; waiting for the first new app install")
+
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
             } catch (e: Exception) {
+                Store.stopFirstInstallTracking(this)
+                Logger.init(applicationContext)
+                Logger.add("App Link 1 open failed; install tracking stopped")
                 Toast.makeText(this, "Link open nahi hua: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }, 700L)

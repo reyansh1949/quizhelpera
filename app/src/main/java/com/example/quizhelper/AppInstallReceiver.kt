@@ -10,20 +10,20 @@ class AppInstallReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_PACKAGE_ADDED) return
         if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
 
-        val packageName = intent.data?.schemeSpecificPart ?: return
-        if (packageName == context.packageName) return
+        val packageId = intent.data?.schemeSpecificPart ?: return
+        if (packageId == context.packageName) return
 
-        Logger.init(context.applicationContext)
+        // If no App Link session is active, ignore this installation.
+        if (!Store.captureFirstTrackedInstall(context, packageId)) return
 
         val appName = try {
-            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            val info = context.packageManager.getApplicationInfo(packageId, 0)
             context.packageManager.getApplicationLabel(info).toString()
         } catch (_: Exception) {
-            packageName
+            packageId
         }
 
-        Logger.add(
-            "NEW APP INSTALLED | App: $appName | Package: $packageName"
-        )
+        Logger.init(context.applicationContext)
+        Logger.add("FIRST APP INSTALLED | App: $appName | Package: $packageId")
     }
 }
