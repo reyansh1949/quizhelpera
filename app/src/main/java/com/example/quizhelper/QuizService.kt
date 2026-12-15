@@ -235,8 +235,7 @@ class QuizService : AccessibilityService() {
 
             if (openButton != null) {
                 lastVivoOpenAt = now
-                clickNode(openButton)
-                Logger.add("Vivo App Store Open button tapped")
+                Logger.add("Vivo App Store Open detected; automatic click skipped")
 
                 handler.postDelayed({
                     try {
