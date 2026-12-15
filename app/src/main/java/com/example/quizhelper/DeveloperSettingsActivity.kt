@@ -52,6 +52,7 @@ class DeveloperSettingsActivity : Activity() {
         addPageButton("Live Log", LiveLogActivity::class.java)
         addPageButton("Ad Debug", AdDebugActivity::class.java)
         addPageButton("Screen Dump", ScreenDumpActivity::class.java)
+        addPageButton("Installed Apps", InstalledAppsActivity::class.java)
 
         val scroll = ScrollView(this)
         scroll.addView(col)
