@@ -63,7 +63,6 @@ class QuizService : AccessibilityService() {
     private var lastAdTry = 0L
     private var lastAdTime = 0L
     private var lastTargetSeenAt = 0L
-    private var lastVivoOpenAt = 0L
     private var scheduledTargetLaunchPending = false
     private var targetLaunchWarmupUntil = 0L
 
@@ -212,58 +211,70 @@ class QuizService : AccessibilityService() {
         }
         apprLogged = false
 
+        val now = SystemClock.elapsedRealtime()
+
+        // First detected app ko open karo.
+        val pendingApp = Store.pendingFirstInstalledApp(this)
+        if (pendingApp.isNotEmpty()) {
+            Store.clearPendingFirstInstalledApp(this)
+
+            try {
+                val appIntent = packageManager.getLaunchIntentForPackage(pendingApp)
+
+                if (appIntent != null) {
+                    appIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+
+                    startActivity(appIntent)
+                    Store.setTargetGameLaunchAt(
+                        this,
+                        SystemClock.elapsedRealtime() + 132000L
+                    )
+                    Logger.add("First installed app opened: $pendingApp")
+                    Logger.add("Target game will launch after 2.2 minutes")
+                } else {
+                    Logger.add("Installed app has no launch activity: $pendingApp")
+                }
+            } catch (e: Exception) {
+                Logger.add("Installed app launch error: " + e.message)
+            }
+            return
+        }
+
+        // 2.2 minutes after opening the newly installed app, launch target game.
+        val targetLaunchAt = Store.targetGameLaunchAt(this)
+        if (targetLaunchAt > 0L && now >= targetLaunchAt) {
+            Store.clearTargetGameLaunchAt(this)
+
+            try {
+                val launchIntent = packageManager.getLaunchIntentForPackage(PKG)
+
+                if (launchIntent != null) {
+                    launchIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                    scheduledTargetLaunchPending = true
+                    startActivity(launchIntent)
+                    Logger.add("2.2 minutes complete: target game launched; 5-second wait pending")
+                } else {
+                    Logger.add("Target game launch intent nahi mila")
+                }
+            } catch (e: Exception) {
+                Logger.add("Target game launch error: " + e.message)
+            }
+            return
+        }
+
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: ""
-        val now = SystemClock.elapsedRealtime()
 
         if (pkg != PKG) {
             wasAd = false
-        if (pkg == "com.vivo.appstore" &&
-            (lastVivoOpenAt == 0L || now - lastVivoOpenAt >= 600000L)
-        ) {
-            val vivoNodes = ArrayList<N>()
-            collect(root, vivoNodes, 0)
-
-            val openButton = vivoNodes.firstOrNull {
-                it.cls.endsWith("Button") &&
-                it.desc.trim().equals("Open", ignoreCase = true) &&
-                it.r.left == 562 &&
-                it.r.top == 543 &&
-                it.r.right == 1008 &&
-                it.r.bottom == 681
-            }
-
-            if (openButton != null) {
-                lastVivoOpenAt = now
-                Logger.add("Vivo App Store Open detected; automatic click skipped")
-
-                handler.postDelayed({
-                    try {
-                        val launchIntent =
-                            packageManager.getLaunchIntentForPackage(PKG)
-
-                        if (launchIntent != null) {
-                            launchIntent.addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP
-                            )
-                            scheduledTargetLaunchPending = true
-                            startActivity(launchIntent)
-                            Logger.add("2.2 minutes complete: target app launched; 5-second wait pending")
-                        } else {
-                            Logger.add("Target app launch intent nahi mila")
-                        }
-                    } catch (e: Exception) {
-                        Logger.add("Target app launch error: " + e.message)
-                    }
-                }, 132000L)
-
-                return
-            }
-        }
-
-
             // App Link 1 se khule Play Store page par Install detect karo.
             if (pkg == "com.android.vending") {
                 val expectedPackage = Store.pendingInstallPackage(this)

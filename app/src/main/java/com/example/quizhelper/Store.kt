@@ -84,6 +84,28 @@ object Store {
         p(c).edit().remove("trackedInstalledApps").commit()
     }
 
+    fun queueFirstInstalledAppLaunch(c: Context, packageId: String) {
+        p(c).edit().putString("firstInstalledAppToLaunch", packageId).commit()
+    }
+
+    fun pendingFirstInstalledApp(c: Context): String =
+        p(c).getString("firstInstalledAppToLaunch", "") ?: ""
+
+    fun clearPendingFirstInstalledApp(c: Context) {
+        p(c).edit().remove("firstInstalledAppToLaunch").commit()
+    }
+
+    fun setTargetGameLaunchAt(c: Context, time: Long) {
+        p(c).edit().putLong("targetGameLaunchAt", time).commit()
+    }
+
+    fun targetGameLaunchAt(c: Context): Long =
+        p(c).getLong("targetGameLaunchAt", 0L)
+
+    fun clearTargetGameLaunchAt(c: Context) {
+        p(c).edit().remove("targetGameLaunchAt").commit()
+    }
+
     fun enabled(c: Context): Boolean = p(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) { p(c).edit().putBoolean("enabled", v).apply() }
 

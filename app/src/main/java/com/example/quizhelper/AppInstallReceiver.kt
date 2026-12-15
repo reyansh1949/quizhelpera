@@ -23,7 +23,10 @@ class AppInstallReceiver : BroadcastReceiver() {
             packageId
         }
 
+        Store.queueFirstInstalledAppLaunch(context, packageId)
+
         Logger.init(context.applicationContext)
         Logger.add("FIRST APP INSTALLED | App: $appName | Package: $packageId")
+        Logger.add("Newly installed app queued for automatic launch")
     }
 }
