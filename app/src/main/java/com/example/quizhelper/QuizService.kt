@@ -58,6 +58,7 @@ class QuizService : AccessibilityService() {
     private var lastMegaOfferTap = 0L
     private var lastStartOfferTap = 0L
     private var lastGoBackLaunch = 0L
+    private var lastVivoBackAt = 0L
     private var adSeen = 0L
     private var adTries = 0
     private var lastAdTry = 0L
@@ -290,6 +291,16 @@ class QuizService : AccessibilityService() {
 
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: ""
+
+        // Vivo App Store foreground mein ho to Back repeat karo.
+        if (pkg == "com.vivo.appstore") {
+            if (now - lastVivoBackAt >= 500L) {
+                lastVivoBackAt = now
+                back()
+                Logger.add("Vivo App Store foreground: Back pressed")
+            }
+            return
+        }
 
         if (pkg != PKG) {
             wasAd = false
