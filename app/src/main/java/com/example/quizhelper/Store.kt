@@ -28,18 +28,18 @@ object Store {
     }
 
     fun nextAppLinkIndex(c: Context): Int =
-        p(c).getInt("nextAppLinkIndex", 1).coerceIn(1, 21)
+        p(c).getInt("nextAppLinkIndex", 1).coerceIn(1, 41)
 
     fun advanceAppLinkIndex(c: Context) {
         val prefs = p(c)
-        val current = prefs.getInt("nextAppLinkIndex", 1).coerceIn(1, 21)
-        prefs.edit().putInt("nextAppLinkIndex", (current + 1).coerceAtMost(21)).apply()
+        val current = prefs.getInt("nextAppLinkIndex", 1).coerceIn(1, 41)
+        prefs.edit().putInt("nextAppLinkIndex", (current + 1).coerceAtMost(41)).apply()
     }
 
     @Synchronized
     fun resetAppLinksAndInstalledApps(c: Context) {
         val editor = p(c).edit()
-        for (index in 1..20) {
+        for (index in 1..40) {
             editor.remove("appLink$index")
             editor.remove("appName$index")
         }

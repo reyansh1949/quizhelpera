@@ -120,8 +120,8 @@ class MainActivity : Activity() {
         specialFeaturesRow.addView(resetAppLinksButton)
         col.addView(specialFeaturesRow)
 
-        // App Link 1 se 20 tak
-        for (index in 1..20) {
+        // App Link 1 se 40 tak
+        for (index in 1..40) {
             col.addView(label("App Link $index"))
 
             val appLinkRow = LinearLayout(this)
@@ -279,10 +279,10 @@ class MainActivity : Activity() {
 
         handler.postDelayed({
             val linkIndex = if (shouldOpenNext) Store.nextAppLinkIndex(this) else 1
-            if (linkIndex !in 1..20) {
+            if (linkIndex !in 1..40) {
                 Logger.init(applicationContext)
-                Logger.add("App Link sequence complete: all 20 links processed")
-                Toast.makeText(this, "All 20 App Links complete. Press Reset to start again.", Toast.LENGTH_LONG).show()
+                Logger.add("App Link sequence complete: all 40 links processed")
+                Toast.makeText(this, "All 40 App Links complete. Press Reset to start again.", Toast.LENGTH_LONG).show()
                 return@postDelayed
             }
             val saved = Store.appLink(this, linkIndex).trim()
