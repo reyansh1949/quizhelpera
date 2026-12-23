@@ -123,7 +123,7 @@ class QuizService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.packageName?.toString() == PKG
+            (event.packageName?.toString() == PKG || event.packageName?.toString() == "com.earn.money.online.cash.earning")
         ) {
             lastClass = event.className?.toString() ?: ""
         }
@@ -304,7 +304,7 @@ class QuizService : AccessibilityService() {
             return
         }
 
-        if (pkg != PKG) {
+        if (pkg != PKG && !(pkg == "com.earn.money.online.cash.earning" && isAdClass(lastClass))) {
             wasAd = false
             // App Link 1 se khule Play Store page par Install detect karo.
             if (pkg == "com.android.vending") {
@@ -680,7 +680,7 @@ class QuizService : AccessibilityService() {
                 corner = n
             }
         }
-        val target = label ?: corner
+        val target = label ?: corner ?: nodes.firstOrNull { it.desc.trim().lowercase() == "back" && it.r.width() >= 30 * sc && it.r.width() <= 300 * sc && it.r.height() >= 30 * sc && it.r.height() <= 300 * sc && it.r.left >= 0 && it.r.right <= w && it.r.top >= 0 && it.r.bottom <= h }
         if (target != null) {
             if (!isAdClass(lastClass)) return
             tapXY(target.r.centerX(), target.r.centerY())
