@@ -673,7 +673,7 @@ class QuizService : AccessibilityService() {
                 }
             }
             if ((corner == null || cornerDist(n, w) < cornerDist(corner, w)) &&
-                n.r.top < 400 * sc && !nearIgnored(n, ig) &&
+                n.r.top < 400 * sc && !(n.desc + n.text).lowercase().contains("privacy") && !nearIgnored(n, ig) &&
                 bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
                 (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
             ) {
