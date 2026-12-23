@@ -50,6 +50,7 @@ object Store {
             .remove("pendingInstallAt")
             .remove("trackedInstalledApps")
             .remove("firstInstalledAppToLaunch")
+            .remove("activeFirstInstalledApp")
             .remove("targetGameLaunchAt")
             .commit()
     }
@@ -141,6 +142,17 @@ object Store {
 
     fun clearPendingFirstInstalledApp(c: Context) {
         p(c).edit().remove("firstInstalledAppToLaunch").commit()
+    }
+
+    fun setActiveFirstInstalledApp(c: Context, packageId: String) {
+        p(c).edit().putString("activeFirstInstalledApp", packageId).commit()
+    }
+
+    fun activeFirstInstalledApp(c: Context): String =
+        p(c).getString("activeFirstInstalledApp", "") ?: ""
+
+    fun clearActiveFirstInstalledApp(c: Context) {
+        p(c).edit().remove("activeFirstInstalledApp").commit()
     }
 
     fun setTargetGameLaunchAt(c: Context, time: Long) {

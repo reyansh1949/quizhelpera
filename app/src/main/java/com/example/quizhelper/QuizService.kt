@@ -68,6 +68,7 @@ class QuizService : AccessibilityService() {
     private var lastTargetSeenAt = 0L
     private var scheduledTargetLaunchPending = false
     private var targetLaunchWarmupUntil = 0L
+    private var lastFirstAppRetryAt = 0L
 
     private var backs = 0
     private var wasAd = false
@@ -250,6 +251,7 @@ class QuizService : AccessibilityService() {
                     )
 
                     startActivity(appIntent)
+                    Store.setActiveFirstInstalledApp(this, pendingApp)
                     Store.setTargetGameLaunchAt(
                         this,
                         SystemClock.elapsedRealtime() + 132000L
@@ -267,8 +269,39 @@ class QuizService : AccessibilityService() {
 
         // 2.2 minutes after opening the newly installed app, launch target game.
         val targetLaunchAt = Store.targetGameLaunchAt(this)
+
+        // 2.2 minutes ke dauran latest installed app foreground mein rakho.
+        if (targetLaunchAt > 0L && now < targetLaunchAt) {
+            val firstApp = Store.activeFirstInstalledApp(this)
+            val foregroundPkg = rootInActiveWindow?.packageName?.toString() ?: ""
+
+            if (firstApp.isNotEmpty() &&
+                foregroundPkg != firstApp &&
+                now - lastFirstAppRetryAt >= 1500L
+            ) {
+                lastFirstAppRetryAt = now
+                try {
+                    val retryIntent = packageManager.getLaunchIntentForPackage(firstApp)
+                    if (retryIntent != null) {
+                        retryIntent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        startActivity(retryIntent)
+                        Logger.add("First installed app foreground se hati; dobara open ki: $firstApp")
+                    } else {
+                        Logger.add("First installed app launch intent nahi mila: $firstApp")
+                    }
+                } catch (e: Exception) {
+                    Logger.add("First installed app retry error: " + e.message)
+                }
+            }
+        }
+
         if (targetLaunchAt > 0L && now >= targetLaunchAt) {
             Store.clearTargetGameLaunchAt(this)
+            Store.clearActiveFirstInstalledApp(this)
 
             try {
                 val launchIntent = packageManager.getLaunchIntentForPackage(PKG)
