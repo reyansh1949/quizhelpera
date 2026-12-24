@@ -176,24 +176,66 @@ class QuizService : AccessibilityService() {
         val dAt = Store.dumpAt(this)
         if (dAt > 0L && System.currentTimeMillis() >= dAt) {
             Store.setDumpAt(this, 0L)
-            val rt = rootInActiveWindow
-            if (rt != null) {
-                val l = ArrayList<N>()
-                collect(rt, l, 0)
-                val sb = StringBuilder()
-                sb.append("package: ").append(rt.packageName).append("  window: ").append(lastClass).append("\n")
-                var c = 0
-                for (n in l) {
-                    if (c >= 250) break
-                    if (n.r.height() < 20 && n.text.isEmpty() && n.desc.isEmpty()) continue
-                    val cls = n.cls.substringAfterLast('.')
-                    var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
-                    if (line.length > 160) line = line.substring(0, 160)
-                    sb.append(line).append("\n")
-                    c++
+            val sb = StringBuilder()
+            var total = 0
+            val accessibleWindows = getWindows()
+
+            if (accessibleWindows.isNotEmpty()) {
+                for ((windowIndex, window) in accessibleWindows.withIndex()) {
+                    val rt = window.root ?: continue
+                    val nodes = ArrayList<N>()
+                    collect(rt, nodes, 0)
+
+                    sb.append("===== WINDOW ").append(windowIndex + 1)
+                        .append(" | package: ").append(rt.packageName)
+                        .append(" | title: ").append(window.title ?: "")
+                        .append(" | type: ").append(window.type)
+                        .append(" | active: ").append(window.isActive)
+                        .append(" | focused: ").append(window.isFocused)
+                        .append(" =====\n")
+
+                    var count = 0
+                    for (n in nodes) {
+                        if (count >= 250) break
+                        if (n.r.height() < 20 && n.text.isEmpty() && n.desc.isEmpty()) continue
+
+                        val cls = n.cls.substringAfterLast('.')
+                        var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
+                        if (line.length > 160) line = line.substring(0, 160)
+
+                        sb.append(line).append("\n")
+                        count++
+                    }
+                    total += count
                 }
+            } else {
+                val rt = rootInActiveWindow
+                if (rt != null) {
+                    val nodes = ArrayList<N>()
+                    collect(rt, nodes, 0)
+
+                    sb.append("===== ACTIVE WINDOW | package: ")
+                        .append(rt.packageName)
+                        .append(" | window: ").append(lastClass)
+                        .append(" =====\n")
+
+                    for (n in nodes) {
+                        if (total >= 250) break
+                        if (n.r.height() < 20 && n.text.isEmpty() && n.desc.isEmpty()) continue
+
+                        val cls = n.cls.substringAfterLast('.')
+                        var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
+                        if (line.length > 160) line = line.substring(0, 160)
+
+                        sb.append(line).append("\n")
+                        total++
+                    }
+                }
+            }
+
+            if (sb.isNotEmpty()) {
                 Store.setScreen(this, sb.toString())
-                Logger.add("screen dump save ho gaya ($c elements)")
+                Logger.add("multi-window screen dump saved ($total elements, ${accessibleWindows.size} windows)")
             }
         }
         if (!Store.enabled(this)) return
