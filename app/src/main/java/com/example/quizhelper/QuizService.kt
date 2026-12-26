@@ -344,11 +344,18 @@ class QuizService : AccessibilityService() {
 
         if (targetLaunchAt > 0L && now >= targetLaunchAt) {
             Store.clearTargetGameLaunchAt(this)
+            Store.clearActiveFirstInstalledApp(this)
 
             if (Store.splitScreen(this)) {
-                Logger.add("2.2 minutes complete: Split Screen ON; target game launch skipped")
+                val recentsDone = performGlobalAction(GLOBAL_ACTION_RECENTS)
+
+                if (recentsDone) {
+                    Logger.add("2.2 minutes complete: Split Screen ON; Recent Apps opened")
+                } else {
+                    Logger.add("2.2 minutes complete: Recent Apps open nahi hua")
+                }
+                return
             } else {
-                Store.clearActiveFirstInstalledApp(this)
 
                 try {
                     val launchIntent = packageManager.getLaunchIntentForPackage(PKG)
