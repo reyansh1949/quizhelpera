@@ -68,6 +68,8 @@ class QuizService : AccessibilityService() {
     private var lastAdTime = 0L
     private var lastTargetSeenAt = 0L
     private var scheduledTargetLaunchPending = false
+    private var recentAppTapPending = false
+    private var recentAppTapDeadline = 0L
     private var targetLaunchWarmupUntil = 0L
     private var lastFirstAppRetryAt = 0L
 
@@ -260,6 +262,41 @@ class QuizService : AccessibilityService() {
 
         val now = SystemClock.elapsedRealtime()
 
+        // Recent Apps mein target TextView ko dhoondhkar ek baar tap karo.
+        if (recentAppTapPending) {
+            if (now >= recentAppTapDeadline) {
+                recentAppTapPending = false
+                recentAppTapDeadline = 0L
+                Logger.add("Recent Apps: target TextView nahi mila; timeout")
+            } else {
+                var targetTextView: N? = null
+
+                for (window in getWindows()) {
+                    val windowRoot = window.root ?: continue
+                    val windowNodes = ArrayList<N>()
+                    collect(windowRoot, windowNodes, 0)
+
+                    targetTextView = windowNodes.firstOrNull {
+                        it.cls.endsWith("TextView") &&
+                        it.text.trim().equals(
+                            "Captcha Earn/Quiz & Earn",
+                            ignoreCase = true
+                        )
+                    }
+
+                    if (targetTextView != null) break
+                }
+
+                if (targetTextView != null) {
+                    clickNode(targetTextView)
+                    recentAppTapPending = false
+                    recentAppTapDeadline = 0L
+                    Logger.add("Recent Apps: Captcha Earn/Quiz & Earn TextView tapped")
+                    return
+                }
+            }
+        }
+
         // PACKAGE_ADDED broadcast miss ho jaye to expected App Link package poll karo.
         val expectedInstall = Store.firstInstallExpectedPackage(this)
         if (expectedInstall.isNotEmpty() && Store.isFirstInstallTracking(this)) {
@@ -350,7 +387,9 @@ class QuizService : AccessibilityService() {
                 val recentsDone = performGlobalAction(GLOBAL_ACTION_RECENTS)
 
                 if (recentsDone) {
-                    Logger.add("2.2 minutes complete: Split Screen ON; Recent Apps opened")
+                    recentAppTapPending = true
+                    recentAppTapDeadline = now + 10000L
+                    Logger.add("2.2 minutes complete: Recent Apps opened; target TextView search started")
                 } else {
                     Logger.add("2.2 minutes complete: Recent Apps open nahi hua")
                 }
