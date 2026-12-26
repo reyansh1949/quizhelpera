@@ -174,6 +174,33 @@ class QuizService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
+    private fun hasGoBackInPackage(packageId: String): Boolean {
+        if (packageId.isEmpty()) return false
+
+        for (window in getWindows()) {
+            val windowRoot = window.root ?: continue
+            if (windowRoot.packageName?.toString() != packageId) continue
+
+            val windowNodes = ArrayList<N>()
+            collect(windowRoot, windowNodes, 0)
+
+            if (windowNodes.any {
+                it.text.trim().equals("Go Back", ignoreCase = true) ||
+                it.desc.trim().equals("Go Back", ignoreCase = true)
+            }) return true
+        }
+
+        val activeRoot = rootInActiveWindow ?: return false
+        if (activeRoot.packageName?.toString() != packageId) return false
+
+        val activeNodes = ArrayList<N>()
+        collect(activeRoot, activeNodes, 0)
+        return activeNodes.any {
+            it.text.trim().equals("Go Back", ignoreCase = true) ||
+            it.desc.trim().equals("Go Back", ignoreCase = true)
+        }
+    }
+
     // ---------- main loop ----------
     private fun tick() {
 
@@ -263,6 +290,46 @@ class QuizService : AccessibilityService() {
 
         val now = SystemClock.elapsedRealtime()
 
+        if (Store.block(this)) {
+            recentAppTapPending = false
+            recentAppTapDeadline = 0L
+            recentAppTapWarmupUntil = 0L
+            scheduledTargetLaunchPending = false
+            targetLaunchWarmupUntil = 0L
+        }
+
+        // Block ON: timer ke baad sirf tracked installed app ka Go Back check karo.
+        if (Store.blockGoBackWaiting(this)) {
+            if (!Store.block(this)) {
+                Store.setBlockGoBackWaiting(this, false)
+                Store.setBlockGoBackSince(this, 0L)
+                Store.setTargetGameLaunchAt(this, now)
+                splitGoBackHandled = false
+                Logger.add("Block OFF: normal post-timer flow resumed")
+            } else {
+                val trackedApp = Store.activeFirstInstalledApp(this)
+                val visible = hasGoBackInPackage(trackedApp)
+                val since = Store.blockGoBackSince(this)
+
+                if (visible) {
+                    if (since == 0L) {
+                        Store.setBlockGoBackSince(this, now)
+                        Logger.add("Block: installed app ka Go Back visible; 5-second timer started")
+                    } else if (now - since >= 5000L) {
+                        Store.setBlockGoBackWaiting(this, false)
+                        Store.setBlockGoBackSince(this, 0L)
+                        Store.clearActiveFirstInstalledApp(this)
+                        splitGoBackHandled = false
+                        Logger.add("Block: installed app ka Go Back 5 seconds continuously visible; normal detection resumed")
+                    }
+                } else if (since != 0L) {
+                    Store.setBlockGoBackSince(this, 0L)
+                    Logger.add("Block: Go Back disappear hua; 5-second timer reset")
+                }
+                return
+            }
+        }
+
         // Recent Apps se target app tap hone ke baad 5 seconds koi action nahi.
         if (recentAppTapWarmupUntil > 0L) {
             if (now < recentAppTapWarmupUntil) return
@@ -325,9 +392,27 @@ class QuizService : AccessibilityService() {
             }
         }
 
-        // First detected app ko open karo.
+        // First detected app ko open karo, ya Block ON par manual opening ka wait karo.
         val pendingApp = Store.pendingFirstInstalledApp(this)
         if (pendingApp.isNotEmpty()) {
+            if (Store.block(this)) {
+                val activePackage = rootInActiveWindow?.packageName?.toString() ?: ""
+                val manuallyOpened = activePackage == pendingApp ||
+                    getWindows().any { window ->
+                        (window.isActive || window.isFocused) &&
+                        window.root?.packageName?.toString() == pendingApp
+                    }
+
+                if (manuallyOpened) {
+                    Store.clearPendingFirstInstalledApp(this)
+                    Store.setActiveFirstInstalledApp(this, pendingApp)
+                    Store.setTargetGameLaunchAt(this, now + 132000L)
+                    Logger.add("Block: manually opened installed app detected: $pendingApp")
+                    Logger.add("2.2-minute timer started")
+                }
+                return
+            }
+
             Store.clearPendingFirstInstalledApp(this)
 
             try {
@@ -365,7 +450,8 @@ class QuizService : AccessibilityService() {
             val firstApp = Store.activeFirstInstalledApp(this)
             val foregroundPkg = rootInActiveWindow?.packageName?.toString() ?: ""
 
-            if (firstApp.isNotEmpty() &&
+            if (!Store.block(this) &&
+                firstApp.isNotEmpty() &&
                 foregroundPkg != firstApp &&
                 now - lastFirstAppRetryAt >= 1500L
             ) {
@@ -391,6 +477,14 @@ class QuizService : AccessibilityService() {
 
         if (targetLaunchAt > 0L && now >= targetLaunchAt) {
             Store.clearTargetGameLaunchAt(this)
+
+            if (Store.block(this)) {
+                Store.setBlockGoBackWaiting(this, true)
+                Store.setBlockGoBackSince(this, 0L)
+                Logger.add("Block: 2.2 minutes complete; waiting for installed app Go Back")
+                return
+            }
+
             Store.clearActiveFirstInstalledApp(this)
 
             if (Store.splitScreen(this)) {
@@ -457,6 +551,11 @@ class QuizService : AccessibilityService() {
             ) {
                 splitGoBackHandled = true
                 lastGoBackLaunch = now
+
+                if (Store.block(this)) {
+                    Logger.add("Block ON: split-screen Double Go Back detected; automatic actions skipped")
+                    return
+                }
 
                 Logger.add("Split Screen: 2 app windows mein Go Back detected; Home action")
                 val homeDone = performGlobalAction(GLOBAL_ACTION_HOME)
@@ -638,7 +737,10 @@ class QuizService : AccessibilityService() {
             it.text.trim().equals("Go Back", ignoreCase = true) ||
             it.desc.trim().equals("Go Back", ignoreCase = true)
         }
-        if (goBackButton != null && now - lastGoBackLaunch >= 5000L) {
+        if (!Store.block(this) &&
+            goBackButton != null &&
+            now - lastGoBackLaunch >= 5000L
+        ) {
             lastGoBackLaunch = now
             val launch = packageManager.getLaunchIntentForPackage(packageName)
             if (launch != null) {

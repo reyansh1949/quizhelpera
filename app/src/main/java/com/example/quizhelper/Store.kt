@@ -52,6 +52,8 @@ object Store {
             .remove("firstInstalledAppToLaunch")
             .remove("activeFirstInstalledApp")
             .remove("targetGameLaunchAt")
+            .remove("blockGoBackWaiting")
+            .remove("blockGoBackSince")
             .commit()
     }
 
@@ -171,6 +173,27 @@ object Store {
 
     fun setSplitScreen(c: Context, v: Boolean) {
         p(c).edit().putBoolean("splitScreen", v).apply()
+    }
+
+    fun block(c: Context): Boolean =
+        p(c).getBoolean("block", false)
+
+    fun setBlock(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("block", v).apply()
+    }
+
+    fun blockGoBackWaiting(c: Context): Boolean =
+        p(c).getBoolean("blockGoBackWaiting", false)
+
+    fun setBlockGoBackWaiting(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("blockGoBackWaiting", v).apply()
+    }
+
+    fun blockGoBackSince(c: Context): Long =
+        p(c).getLong("blockGoBackSince", 0L)
+
+    fun setBlockGoBackSince(c: Context, v: Long) {
+        p(c).edit().putLong("blockGoBackSince", v).apply()
     }
 
     fun enabled(c: Context): Boolean = p(c).getBoolean("enabled", true)

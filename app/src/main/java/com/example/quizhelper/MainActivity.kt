@@ -106,6 +106,22 @@ class MainActivity : Activity() {
         splitScreenSwitch.setPadding(0, dp(12), 0, dp(12))
         col.addView(splitScreenSwitch)
 
+        val blockSwitch = Switch(this)
+        blockSwitch.isChecked = Store.block(this)
+        blockSwitch.text = "Block — ${if (blockSwitch.isChecked) "ON" else "OFF"}"
+        blockSwitch.setOnCheckedChangeListener { _, on ->
+            Store.setBlock(this, on)
+            blockSwitch.text = "Block — ${if (on) "ON" else "OFF"}"
+            Toast.makeText(
+                this,
+                if (on) "Block ON: automatic actions restricted"
+                else "Block OFF: normal system resumed",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        blockSwitch.setPadding(0, dp(12), 0, dp(12))
+        col.addView(blockSwitch)
+
         developerSettingsBtn = Button(this)
         developerSettingsBtn.text = "Developer Settings"
         developerSettingsBtn.setOnClickListener {
@@ -286,6 +302,12 @@ class MainActivity : Activity() {
         if (!shouldOpenNext && !shouldOpenLegacy) return
         source?.removeExtra("AUTO_OPEN_NEXT_APP_LINK")
         source?.removeExtra("AUTO_OPEN_APP_LINK_1")
+
+        if (Store.block(this)) {
+            Logger.init(applicationContext)
+            Logger.add("Block ON: automatic App Link opening skipped")
+            return
+        }
 
         handler.postDelayed({
             val linkIndex = if (shouldOpenNext) Store.nextAppLinkIndex(this) else 1
