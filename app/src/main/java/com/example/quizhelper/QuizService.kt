@@ -408,6 +408,7 @@ class QuizService : AccessibilityService() {
                     try {
                         val launch = packageManager.getLaunchIntentForPackage(packageName)
                         if (launch != null) {
+                            launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
                             launch.addFlags(
                                 Intent.FLAG_ACTIVITY_NEW_TASK or
                                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
