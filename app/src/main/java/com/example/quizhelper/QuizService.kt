@@ -759,6 +759,18 @@ class QuizService : AccessibilityService() {
     }
 
     private fun adStep(nodes: List<N>, now: Long, sc: Float, w: Int, h: Int) {
+        val ox = nodes.firstOrNull()?.r?.left ?: 0
+        val oy = nodes.firstOrNull()?.r?.top ?: 0
+        for (n0 in nodes) n0.r.offset(-ox, -oy)
+        try {
+            adStepRun(nodes, now, w, h, ox, oy)
+        } finally {
+            for (n0 in nodes) n0.r.offset(ox, oy)
+        }
+    }
+
+    private fun adStepRun(nodes: List<N>, now: Long, w: Int, h: Int, ox: Int, oy: Int) {
+        val sc = Math.min(w, h) / 1080f
         if (!wasAd) {
             wasAd = true
             adSeen = now
@@ -799,7 +811,7 @@ class QuizService : AccessibilityService() {
         val target = label ?: nodes.firstOrNull { lastClass.lowercase().contains("inmobi") && it.cls.endsWith("TextView") && it.text.isEmpty() && it.desc.isEmpty() && it.r.width() in (60 * sc).toInt()..(80 * sc).toInt() && it.r.height() in (60 * sc).toInt()..(80 * sc).toInt() && it.r.left in (30 * sc).toInt()..(60 * sc).toInt() && it.r.top in (90 * sc).toInt()..(140 * sc).toInt() } ?: corner ?: nodes.firstOrNull { it.desc.trim().lowercase() == "back" && it.r.width() >= 30 * sc && it.r.width() <= 300 * sc && it.r.height() >= 30 * sc && it.r.height() <= 300 * sc && it.r.left >= 0 && it.r.right <= w && it.r.top >= 0 && it.r.bottom <= h }
         if (target != null) {
             if (!isAdClass(lastClass)) return
-            tapXY(target.r.centerX(), target.r.centerY())
+            tapXY(target.r.centerX() + ox, target.r.centerY() + oy)
             val kind = if (label != null) "label" else "icon"
             Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
             if (adTries == 6 && !debugSaved) {
