@@ -207,9 +207,11 @@ class QuizService : AccessibilityService() {
         val dAt = Store.dumpAt(this)
         if (dAt > 0L && System.currentTimeMillis() >= dAt) {
             Store.setDumpAt(this, 0L)
+            val rootOnlyDump = Store.rootDump(this)
+            Store.setRootDump(this, false)
             val sb = StringBuilder()
             var total = 0
-            val accessibleWindows = getWindows()
+            val accessibleWindows = if (rootOnlyDump) emptyList() else getWindows()
 
             if (accessibleWindows.isNotEmpty()) {
                 for ((windowIndex, window) in accessibleWindows.withIndex()) {

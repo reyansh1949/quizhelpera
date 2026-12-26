@@ -212,6 +212,8 @@ object Store {
 
     fun dumpAt(c: Context): Long = p(c).getLong("dumpAt", 0L)
     fun setDumpAt(c: Context, v: Long) { p(c).edit().putLong("dumpAt", v).apply() }
+    fun rootDump(c: Context): Boolean = p(c).getBoolean("rootDump", false)
+    fun setRootDump(c: Context, v: Boolean) { p(c).edit().putBoolean("rootDump", v).apply() }
     fun screen(c: Context): String = p(c).getString("screen", "") ?: ""
     fun setScreen(c: Context, v: String) { p(c).edit().putString("screen", v).apply() }
 

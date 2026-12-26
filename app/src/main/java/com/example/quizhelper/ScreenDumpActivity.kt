@@ -48,6 +48,7 @@ class ScreenDumpActivity : Activity() {
         val start = Button(this)
         start.text = "Start"
         start.setOnClickListener {
+            Store.setRootDump(this, false)
             Store.setDumpAt(this, System.currentTimeMillis() + 2000L)
             Toast.makeText(this, "Go to that Screen in 2 Seconds", Toast.LENGTH_LONG).show()
         }
@@ -65,6 +66,7 @@ class ScreenDumpActivity : Activity() {
         clear.setOnClickListener {
             Store.setScreen(this, "")
             Store.setDumpAt(this, 0L)
+            Store.setRootDump(this, false)
             dumpView.text = "Empty"
             Toast.makeText(this, "Dump Cleared", Toast.LENGTH_SHORT).show()
         }
@@ -72,6 +74,21 @@ class ScreenDumpActivity : Activity() {
         actions.addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(clear, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val rootDump = Button(this)
+        rootDump.text = "Root Dump"
+        rootDump.setOnClickListener {
+            Store.setRootDump(this, true)
+            Store.setDumpAt(this, System.currentTimeMillis() + 2000L)
+            Toast.makeText(this, "Active window dump 2 seconds mein capture hoga", Toast.LENGTH_LONG).show()
+        }
+
+        val rootDumpRow = LinearLayout(this)
+        rootDumpRow.orientation = LinearLayout.HORIZONTAL
+        rootDumpRow.addView(rootDump, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         val title = TextView(this)
         title.text = "Screen Dump"
         title.textSize = 20f
@@ -80,6 +97,7 @@ class ScreenDumpActivity : Activity() {
         root.addView(title)
 
         root.addView(actions)
+        root.addView(rootDumpRow)
 
         val back = Button(this)
         back.text = "Back"
