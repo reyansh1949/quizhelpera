@@ -512,7 +512,7 @@ class QuizService : AccessibilityService() {
 
 
         // Go Back sirf detect karna hai; button par click/tap bilkul nahi karna.
-        val goBackButton = nodes.firstOrNull {
+        val goBackButton = if (Store.splitScreen(this)) null else nodes.firstOrNull {
             it.text.trim().equals("Go Back", ignoreCase = true) ||
             it.desc.trim().equals("Go Back", ignoreCase = true)
         }

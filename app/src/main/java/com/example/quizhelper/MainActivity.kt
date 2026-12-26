@@ -96,6 +96,16 @@ class MainActivity : Activity() {
         sw.setPadding(0, dp(12), 0, dp(12))
         col.addView(sw)
 
+        val splitScreenSwitch = Switch(this)
+        splitScreenSwitch.isChecked = Store.splitScreen(this)
+        splitScreenSwitch.text = "Split Screen — ${if (splitScreenSwitch.isChecked) "ON" else "OFF"}"
+        splitScreenSwitch.setOnCheckedChangeListener { _, on ->
+            Store.setSplitScreen(this, on)
+            splitScreenSwitch.text = "Split Screen — ${if (on) "ON" else "OFF"}"
+        }
+        splitScreenSwitch.setPadding(0, dp(12), 0, dp(12))
+        col.addView(splitScreenSwitch)
+
         developerSettingsBtn = Button(this)
         developerSettingsBtn.text = "Developer Settings"
         developerSettingsBtn.setOnClickListener {

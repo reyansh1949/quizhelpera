@@ -166,6 +166,13 @@ object Store {
         p(c).edit().remove("targetGameLaunchAt").commit()
     }
 
+    fun splitScreen(c: Context): Boolean =
+        p(c).getBoolean("splitScreen", false)
+
+    fun setSplitScreen(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("splitScreen", v).apply()
+    }
+
     fun enabled(c: Context): Boolean = p(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) { p(c).edit().putBoolean("enabled", v).apply() }
 
