@@ -611,6 +611,7 @@ class QuizService : AccessibilityService() {
         val sw = windowBounds.width()
         val sh = windowBounds.height()
         val sc = minOf(sw / 1080f, sh / 2392f)
+        ClickText.step(this, SystemClock.elapsedRealtime())
         val isSplitWindow = sw < 900 || sh < 1800
 
         val numberTopMin = if (isSplitWindow) 100f * sc else 400f
