@@ -8,8 +8,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 object ClickText {
     // ===== YAHAN APNI SETTING LIKHO =====
-    const val PKG = "com.package.name"   // kis app mein dabana hai (dump ki pehli line: package: ...)
-    const val TEXT = "main text"         // TextView ka poora text, jaisa dump mein hai
+    const val PKG = "com.quiz.earn.money.game"   // kis app mein dabana hai (dump ki pehli line: package: ...)
+    const val TEXT = "Skip to Google Play"         // TextView ka poora text, jaisa dump mein hai
     const val GAP_MS = 3000L             // ek tap ke baad itne millisecond ruko
     // =====================================
     private var last = 0L
