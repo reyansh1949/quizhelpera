@@ -57,6 +57,7 @@ class QuizService : AccessibilityService() {
     private var lastTap = 0L
     private var lastCollect = 0L
     private var lastMegaOfferTap = 0L
+    private var megaOfferMissingLogged = false
     private var lastStartOfferTap = 0L
     private var lastGoBackLaunch = 0L
     private var splitGoBackHandled = false
@@ -819,8 +820,18 @@ class QuizService : AccessibilityService() {
             return
         }
 
-        if (megaOffer == null) {
+        val offerRelatedScreen = nodes.any {
+            it.text.contains("offer", ignoreCase = true) ||
+            it.desc.contains("offer", ignoreCase = true)
+        }
+
+        if (megaOffer != null) {
+            megaOfferMissingLogged = false
+        } else if (offerRelatedScreen && !megaOfferMissingLogged) {
+            megaOfferMissingLogged = true
             Logger.add("Mega Offer not found in accessibility nodes")
+        } else if (!offerRelatedScreen) {
+            megaOfferMissingLogged = false
         }
 
         // Start Offer: visible button ko har 500ms par repeat tap karo
