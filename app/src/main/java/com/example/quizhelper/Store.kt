@@ -247,43 +247,72 @@ object Store {
     fun setDebug(c: Context, v: String) { p(c).edit().putString("debug", v).apply() }
 }
 
+
 object Logger {
     private var logFile: File? = null
+    private var appContext: Context? = null
 
     @Synchronized
     fun init(context: Context) {
+        appContext = context.applicationContext
         logFile = File(context.applicationContext.filesDir, "live_log.txt")
     }
 
     @Synchronized
     fun add(msg: String) {
         val file = logFile ?: return
-        val t = java.text.SimpleDateFormat(
-            "HH:mm:ss", java.util.Locale.US
-        ).format(java.util.Date())
-
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+            .format(java.util.Date())
         try {
             file.appendText("$t $msg\n", Charsets.UTF_8)
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) { }
     }
 
     @Synchronized
-    fun text(): String {
+    fun localText(): String {
         val file = logFile ?: return ""
         return try {
             if (!file.exists()) return ""
             file.readLines(Charsets.UTF_8).asReversed().joinToString("\n")
-        } catch (_: Exception) {
-            ""
-        }
+        } catch (_: Exception) { "" }
+    }
+
+    fun text(): String {
+        val context = appContext ?: return localText()
+        val local = localText().lineSequence()
+            .filter { it.isNotBlank() }
+            .map { "QuizHelper | $it" }
+            .toList()
+
+        val remote = try {
+            context.contentResolver.call(
+                android.net.Uri.parse("content://com.example.captchahelper.sharedlogs"),
+                "get_logs", null, null
+            )?.getString("logs").orEmpty()
+                .lineSequence()
+                .filter { it.isNotBlank() }
+                .map { "CaptchaHelper | $it" }
+                .toList()
+        } catch (_: Exception) { emptyList() }
+
+        return (local + remote)
+            .sortedByDescending { it.substringAfter("| ").substringBefore(" ") }
+            .joinToString("\n")
     }
 
     @Synchronized
+    fun clearLocal() {
+        try { logFile?.writeText("", Charsets.UTF_8) } catch (_: Exception) { }
+    }
+
     fun clear() {
+        clearLocal()
+        val context = appContext ?: return
         try {
-            logFile?.writeText("", Charsets.UTF_8)
-        } catch (_: Exception) {
-        }
+            context.contentResolver.call(
+                android.net.Uri.parse("content://com.example.captchahelper.sharedlogs"),
+                "clear_logs", null, null
+            )
+        } catch (_: Exception) { }
     }
 }
