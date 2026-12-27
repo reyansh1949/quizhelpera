@@ -57,6 +57,7 @@ class QuizService : AccessibilityService() {
     private var lastTap = 0L
     private var lastCollect = 0L
     private var lastMegaOfferTap = 0L
+    private var lastMegaClaimTap = 0L
     private var megaOfferMissingLogged = false
     private var lastStartOfferTap = 0L
     private var lastGoBackLaunch = 0L
@@ -758,6 +759,28 @@ class QuizService : AccessibilityService() {
             } else {
                 Logger.add("QuizHelper launch intent nahi mila")
             }
+            return
+        }
+
+        // Mega Offer Claim Now - CaptchaHelper jaisa behavior
+        val hasMegaOfferCard = nodes.any {
+            it.text.trim().equals("MEGA OFFER", ignoreCase = true) ||
+            it.desc.trim().equals("MEGA OFFER", ignoreCase = true)
+        }
+
+        val megaClaimNow = nodes.firstOrNull {
+            it.text.trim().equals("Claim Now", ignoreCase = true) ||
+            it.desc.trim().equals("Claim Now", ignoreCase = true)
+        }
+
+        if (hasMegaOfferCard && megaClaimNow != null &&
+            now - lastMegaClaimTap >= 5000L
+        ) {
+            lastMegaClaimTap = now
+            val x = megaClaimNow.r.centerX()
+            val y = megaClaimNow.r.centerY()
+            Logger.add("Mega Offer Claim Now tap: x=$x y=$y")
+            tapXY(x, y)
             return
         }
 
