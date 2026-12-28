@@ -70,6 +70,8 @@ class QuizService : AccessibilityService() {
     private var lastAdTry = 0L
     private var lastAdTime = 0L
     private var lastTargetSeenAt = 0L
+    private var vivoFourWindowHoldUntil = 0L
+    private var vivoFourWindowHoldStarted = false
     private var recentAppTapPending = false
     private var recentAppTapDeadline = 0L
     private var lastFirstAppRetryAt = 0L
@@ -294,6 +296,38 @@ class QuizService : AccessibilityService() {
 
         // VIVO_SWITCH_EXIT_BACK_PATCH
         val switchExitWindows = getWindows()
+
+        val requiredPackages = setOf(
+            "com.vivo.card",
+            "com.vivo.upslide",
+            "com.android.systemui",
+            "com.android.vending"
+        )
+        val currentPackages = switchExitWindows.mapNotNull {
+            it.root?.packageName?.toString()
+        }.toSet()
+
+        val playStoreWindow = switchExitWindows.firstOrNull {
+            it.root?.packageName?.toString() == "com.android.vending"
+        }
+
+        val exactFourWindowState =
+            switchExitWindows.size == 4 &&
+            currentPackages == requiredPackages &&
+            playStoreWindow != null &&
+            playStoreWindow.isActive &&
+            playStoreWindow.isFocused
+
+        if (exactFourWindowState) {
+            if (!vivoFourWindowHoldStarted) {
+                vivoFourWindowHoldStarted = true
+                vivoFourWindowHoldUntil = now + 10000L
+                Logger.add("Exact Vivo 4-window state; Play Store Back held for 10s")
+            }
+        } else {
+            vivoFourWindowHoldStarted = false
+            vivoFourWindowHoldUntil = 0L
+        }
 
         val switchExitPopup = switchExitWindows.any { window ->
             val root = window.root ?: return@any false
@@ -656,13 +690,8 @@ class QuizService : AccessibilityService() {
                     Logger.add("Play Store install session expired")
                 }
 
-                // App Link Play Store: 10-second Back hold.
-                val appLinkOpenedAt = Store.appLinkOpenedAt(this)
-                if (appLinkOpenedAt > 0L &&
-                    now - appLinkOpenedAt in 0L until 10000L
-                ) {
-                    return
-                }
+                // Exact four-window state mein Play Store Back hold.
+                if (now < vivoFourWindowHoldUntil) return
 
                 // Target app ke andar se Play Store khula ho to Back.
                 if (lastTargetSeenAt > 0L &&
