@@ -70,6 +70,13 @@ object Store {
     fun pendingInstallAt(c: Context): Long =
         p(c).getLong("pendingInstallAt", 0L)
 
+    fun setAppLinkOpenedAt(c: Context) {
+        p(c).edit().putLong("appLinkOpenedAt", android.os.SystemClock.elapsedRealtime()).apply()
+    }
+
+    fun appLinkOpenedAt(c: Context): Long =
+        p(c).getLong("appLinkOpenedAt", 0L)
+
     fun clearPendingInstall(c: Context) {
         p(c).edit()
             .remove("pendingInstallPackage")

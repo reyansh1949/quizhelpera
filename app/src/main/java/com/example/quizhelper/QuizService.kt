@@ -612,6 +612,14 @@ class QuizService : AccessibilityService() {
                     Logger.add("Play Store install session expired")
                 }
 
+                // App Link Play Store: 10-second Back hold.
+                val appLinkOpenedAt = Store.appLinkOpenedAt(this)
+                if (appLinkOpenedAt > 0L &&
+                    now - appLinkOpenedAt in 0L until 10000L
+                ) {
+                    return
+                }
+
                 // Target app ke andar se Play Store khula ho to Back.
                 if (lastTargetSeenAt > 0L &&
                     now - lastTargetSeenAt < 20000L
