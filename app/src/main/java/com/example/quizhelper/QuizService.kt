@@ -63,6 +63,7 @@ class QuizService : AccessibilityService() {
     private var lastGoBackLaunch = 0L
     private var goBackActionPending = false
     private var splitGoBackHandled = false
+    private var switchExitBackHandled = false
     private var lastVivoBackAt = 0L
     private var adSeen = 0L
     private var adTries = 0
@@ -290,6 +291,50 @@ class QuizService : AccessibilityService() {
         apprLogged = false
 
         val now = SystemClock.elapsedRealtime()
+
+        // VIVO_SWITCH_EXIT_BACK_PATCH
+        val switchExitWindows = getWindows()
+
+        val switchExitPopup = switchExitWindows.any { window ->
+            val root = window.root ?: return@any false
+            if (root.packageName?.toString() != "com.android.systemui") {
+                false
+            } else {
+                val nodes = ArrayList<N>()
+                collect(root, nodes, 0)
+
+                val hasSwitchApps = nodes.any {
+                    it.cls.endsWith("TextView") &&
+                    it.text.trim().equals("Switch apps", ignoreCase = true) &&
+                    it.r.left == 463 && it.r.top == 1323 &&
+                    it.r.right == 744 && it.r.bottom == 1426
+                }
+
+                val hasExitApp = nodes.any {
+                    it.cls.endsWith("TextView") &&
+                    it.text.trim().equals("Exit app", ignoreCase = true) &&
+                    it.r.left == 463 && it.r.top == 1480 &&
+                    it.r.right == 744 && it.r.bottom == 1535
+                }
+
+                hasSwitchApps && hasExitApp
+            }
+        }
+
+        val quizGameWindowFocused = switchExitWindows.any { window ->
+            window.root?.packageName?.toString() == PKG &&
+            window.isActive && window.isFocused
+        }
+
+        if (switchExitPopup && quizGameWindowFocused) {
+            if (!switchExitBackHandled) {
+                switchExitBackHandled = true
+                Logger.add("Switch/Exit exact bounds; Quiz game focused; Back pressed")
+                back()
+            }
+        } else {
+            switchExitBackHandled = false
+        }
 
         if (goBackActionPending) return
 
