@@ -61,6 +61,7 @@ class QuizService : AccessibilityService() {
     private var megaOfferMissingLogged = false
     private var lastStartOfferTap = 0L
     private var lastGoBackLaunch = 0L
+    private var goBackActionPending = false
     private var splitGoBackHandled = false
     private var lastVivoBackAt = 0L
     private var adSeen = 0L
@@ -294,44 +295,14 @@ class QuizService : AccessibilityService() {
 
         val now = SystemClock.elapsedRealtime()
 
+        if (goBackActionPending) return
+
         if (Store.block(this)) {
             recentAppTapPending = false
             recentAppTapDeadline = 0L
             recentAppTapWarmupUntil = 0L
             scheduledTargetLaunchPending = false
             targetLaunchWarmupUntil = 0L
-        }
-
-        // Block ON: timer ke baad sirf tracked installed app ka Go Back check karo.
-        if (Store.blockGoBackWaiting(this)) {
-            if (!Store.block(this)) {
-                Store.setBlockGoBackWaiting(this, false)
-                Store.setBlockGoBackSince(this, 0L)
-                Store.setTargetGameLaunchAt(this, now)
-                splitGoBackHandled = false
-                Logger.add("Block OFF: normal post-timer flow resumed")
-            } else {
-                val trackedApp = Store.activeFirstInstalledApp(this)
-                val visible = hasGoBackInPackage(trackedApp)
-                val since = Store.blockGoBackSince(this)
-
-                if (visible) {
-                    if (since == 0L) {
-                        Store.setBlockGoBackSince(this, now)
-                        Logger.add("Block: installed app ka Go Back visible; 5-second timer started")
-                    } else if (now - since >= 5000L) {
-                        Store.setBlockGoBackWaiting(this, false)
-                        Store.setBlockGoBackSince(this, 0L)
-                        Store.clearActiveFirstInstalledApp(this)
-                        splitGoBackHandled = false
-                        Logger.add("Block: installed app ka Go Back 5 seconds continuously visible; normal detection resumed")
-                    }
-                } else if (since != 0L) {
-                    Store.setBlockGoBackSince(this, 0L)
-                    Logger.add("Block: Go Back disappear hua; 5-second timer reset")
-                }
-                return
-            }
         }
 
         // Recent Apps se target app tap hone ke baad 5 seconds koi action nahi.
@@ -561,32 +532,48 @@ class QuizService : AccessibilityService() {
                     return
                 }
 
-                Logger.add("Split Screen: 2 app windows mein Go Back detected; Home action")
-                val homeDone = performGlobalAction(GLOBAL_ACTION_HOME)
-
-                if (!homeDone) {
-                    Logger.add("Home action perform nahi hua")
-                }
-
+                goBackActionPending = true
+                Logger.add("Split Screen: Go Back detected; 3-second delay started")
                 handler.postDelayed({
                     try {
-                        val launch = packageManager.getLaunchIntentForPackage(packageName)
-                        if (launch != null) {
-                            launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
-                            launch.addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP
-                            )
-                            startActivity(launch)
-                            Logger.add("Home ke baad QuizHelper open kiya")
+                        if (!Store.block(this@QuizService)) {
+                            Logger.add("Split Screen: 3-second wait complete; Home action")
+                            val homeDone = performGlobalAction(GLOBAL_ACTION_HOME)
+
+                            if (!homeDone) {
+                                Logger.add("Home action perform nahi hua")
+                            }
+
+                            handler.postDelayed({
+                                try {
+                                    val launch = packageManager.getLaunchIntentForPackage(packageName)
+                                    if (launch != null) {
+                                        launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
+                                        launch.addFlags(
+                                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        )
+                                        startActivity(launch)
+                                        Logger.add("Home ke baad QuizHelper open kiya")
+                                    } else {
+                                        Logger.add("QuizHelper launch intent nahi mila")
+                                    }
+                                } catch (e: Exception) {
+                                    Logger.add("QuizHelper launch error: " + e.message)
+                                } finally {
+                                    goBackActionPending = false
+                                }
+                            }, 700L)
                         } else {
-                            Logger.add("QuizHelper launch intent nahi mila")
+                            goBackActionPending = false
+                            Logger.add("Block ON: delayed split-screen Go Back action skipped")
                         }
                     } catch (e: Exception) {
-                        Logger.add("QuizHelper launch error: " + e.message)
+                        goBackActionPending = false
+                        Logger.add("Delayed split-screen Go Back error: " + e.message)
                     }
-                }, 700L)
+                }, 3000L)
                 return
             }
         } else {
@@ -747,19 +734,33 @@ class QuizService : AccessibilityService() {
             now - lastGoBackLaunch >= 5000L
         ) {
             lastGoBackLaunch = now
-            val launch = packageManager.getLaunchIntentForPackage(packageName)
-            if (launch != null) {
-                launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
-                launch.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-                Logger.add("Go Back detect hua; button ko tap kiye bina QuizHelper open kar rahe hain")
-                startActivity(launch)
-            } else {
-                Logger.add("QuizHelper launch intent nahi mila")
-            }
+            goBackActionPending = true
+            Logger.add("Go Back detect hua; button ko tap kiye bina 3-second delay started")
+            handler.postDelayed({
+                try {
+                    if (!Store.block(this@QuizService)) {
+                        val launch = packageManager.getLaunchIntentForPackage(packageName)
+                        if (launch != null) {
+                            launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
+                            launch.addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            )
+                            Logger.add("Go Back ke 3 seconds baad QuizHelper open kar rahe hain")
+                            startActivity(launch)
+                        } else {
+                            Logger.add("QuizHelper launch intent nahi mila")
+                        }
+                    } else {
+                        Logger.add("Block ON: delayed Go Back action skipped")
+                    }
+                } catch (e: Exception) {
+                    Logger.add("Delayed Go Back launch error: " + e.message)
+                } finally {
+                    goBackActionPending = false
+                }
+            }, 3000L)
             return
         }
 
