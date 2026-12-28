@@ -70,11 +70,8 @@ class QuizService : AccessibilityService() {
     private var adBackPending = false
     private var lastAdTime = 0L
     private var lastTargetSeenAt = 0L
-    private var scheduledTargetLaunchPending = false
     private var recentAppTapPending = false
     private var recentAppTapDeadline = 0L
-    private var recentAppTapWarmupUntil = 0L
-    private var targetLaunchWarmupUntil = 0L
     private var lastFirstAppRetryAt = 0L
 
     private var backs = 0
@@ -297,21 +294,6 @@ class QuizService : AccessibilityService() {
 
         if (goBackActionPending) return
 
-        if (Store.block(this)) {
-            recentAppTapPending = false
-            recentAppTapDeadline = 0L
-            recentAppTapWarmupUntil = 0L
-            scheduledTargetLaunchPending = false
-            targetLaunchWarmupUntil = 0L
-        }
-
-        // Recent Apps se target app tap hone ke baad 5 seconds koi action nahi.
-        if (recentAppTapWarmupUntil > 0L) {
-            if (now < recentAppTapWarmupUntil) return
-
-            recentAppTapWarmupUntil = 0L
-            Logger.add("Recent Apps: 5-second wait complete; normal system resumed")
-        }
 
         // Recent Apps mein target TextView ko dhoondhkar ek baar tap karo.
         if (recentAppTapPending) {
@@ -342,8 +324,6 @@ class QuizService : AccessibilityService() {
                     clickNode(targetTextView)
                     recentAppTapPending = false
                     recentAppTapDeadline = 0L
-                    recentAppTapWarmupUntil = now + 5000L
-                    Logger.add("Recent Apps: target tapped; 5-second no-action wait started")
                     return
                 }
             }
@@ -367,27 +347,9 @@ class QuizService : AccessibilityService() {
             }
         }
 
-        // First detected app ko open karo, ya Block ON par manual opening ka wait karo.
+        // First detected app ko automatically open karo.
         val pendingApp = Store.pendingFirstInstalledApp(this)
         if (pendingApp.isNotEmpty()) {
-            if (Store.block(this)) {
-                val activePackage = rootInActiveWindow?.packageName?.toString() ?: ""
-                val manuallyOpened = activePackage == pendingApp ||
-                    getWindows().any { window ->
-                        (window.isActive || window.isFocused) &&
-                        window.root?.packageName?.toString() == pendingApp
-                    }
-
-                if (manuallyOpened) {
-                    Store.clearPendingFirstInstalledApp(this)
-                    Store.setActiveFirstInstalledApp(this, pendingApp)
-                    Store.setTargetGameLaunchAt(this, now + 132000L)
-                    Logger.add("Block: manually opened installed app detected: $pendingApp")
-                    Logger.add("2.2-minute timer started")
-                }
-                return
-            }
-
             Store.clearPendingFirstInstalledApp(this)
 
             try {
@@ -425,8 +387,7 @@ class QuizService : AccessibilityService() {
             val firstApp = Store.activeFirstInstalledApp(this)
             val foregroundPkg = rootInActiveWindow?.packageName?.toString() ?: ""
 
-            if (!Store.block(this) &&
-                firstApp.isNotEmpty() &&
+            if (firstApp.isNotEmpty() &&
                 foregroundPkg != firstApp &&
                 now - lastFirstAppRetryAt >= 1500L
             ) {
@@ -453,13 +414,6 @@ class QuizService : AccessibilityService() {
         if (targetLaunchAt > 0L && now >= targetLaunchAt) {
             Store.clearTargetGameLaunchAt(this)
 
-            if (Store.block(this)) {
-                Store.setBlockGoBackWaiting(this, true)
-                Store.setBlockGoBackSince(this, 0L)
-                Logger.add("Block: 2.2 minutes complete; waiting for installed app Go Back")
-                return
-            }
-
             Store.clearActiveFirstInstalledApp(this)
 
             if (Store.splitScreen(this)) {
@@ -484,9 +438,8 @@ class QuizService : AccessibilityService() {
                             Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                         )
-                        scheduledTargetLaunchPending = true
                         startActivity(launchIntent)
-                        Logger.add("2.2 minutes complete: target game launched; 5-second wait pending")
+                        Logger.add("2.2 minutes complete: target game launched; normal detection resumed")
                     } else {
                         Logger.add("Target game launch intent nahi mila")
                     }
@@ -683,21 +636,6 @@ class QuizService : AccessibilityService() {
 
         lastTargetSeenAt = now
 
-        // Scheduled target launch: 5 seconds tak koi action nahi.
-        if (scheduledTargetLaunchPending) {
-            scheduledTargetLaunchPending = false
-            targetLaunchWarmupUntil = now + 5000L
-            Logger.add("Target app opened: 5-second no-action wait started")
-            return
-        }
-
-        if (targetLaunchWarmupUntil > 0L) {
-            if (now < targetLaunchWarmupUntil) return
-
-            targetLaunchWarmupUntil = 0L
-            Logger.add("5-second wait complete: normal detection resumed")
-        }
-
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
 
@@ -729,8 +667,7 @@ class QuizService : AccessibilityService() {
             it.text.trim().equals("Go Back", ignoreCase = true) ||
             it.desc.trim().equals("Go Back", ignoreCase = true)
         }
-        if (!Store.block(this) &&
-            goBackButton != null &&
+        if (goBackButton != null &&
             now - lastGoBackLaunch >= 5000L
         ) {
             lastGoBackLaunch = now
@@ -738,22 +675,18 @@ class QuizService : AccessibilityService() {
             Logger.add("Go Back detect hua; button ko tap kiye bina 3-second delay started")
             handler.postDelayed({
                 try {
-                    if (!Store.block(this@QuizService)) {
-                        val launch = packageManager.getLaunchIntentForPackage(packageName)
-                        if (launch != null) {
-                            launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
-                            launch.addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP
-                            )
-                            Logger.add("Go Back ke 3 seconds baad QuizHelper open kar rahe hain")
-                            startActivity(launch)
-                        } else {
-                            Logger.add("QuizHelper launch intent nahi mila")
-                        }
+                    val launch = packageManager.getLaunchIntentForPackage(packageName)
+                    if (launch != null) {
+                        launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
+                        launch.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        Logger.add("Go Back ke 3 seconds baad QuizHelper open kar rahe hain")
+                        startActivity(launch)
                     } else {
-                        Logger.add("Block ON: delayed Go Back action skipped")
+                        Logger.add("QuizHelper launch intent nahi mila")
                     }
                 } catch (e: Exception) {
                     Logger.add("Delayed Go Back launch error: " + e.message)

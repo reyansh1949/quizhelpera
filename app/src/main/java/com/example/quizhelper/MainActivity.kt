@@ -303,12 +303,6 @@ class MainActivity : Activity() {
         source?.removeExtra("AUTO_OPEN_NEXT_APP_LINK")
         source?.removeExtra("AUTO_OPEN_APP_LINK_1")
 
-        if (Store.block(this)) {
-            Logger.init(applicationContext)
-            Logger.add("Block ON: automatic App Link opening skipped")
-            return
-        }
-
         handler.postDelayed({
             val linkIndex = if (shouldOpenNext) Store.nextAppLinkIndex(this) else 1
             if (linkIndex !in 1..40) {
