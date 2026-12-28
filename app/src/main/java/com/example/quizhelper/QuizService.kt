@@ -1001,6 +1001,7 @@ class QuizService : AccessibilityService() {
             adBackPending = true
             val kind = if (label != null) "label" else "icon"
             Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
+            handler.postDelayed({ if (isAdClass(lastClass)) back() }, 500L)
             if (adTries == 6 && !debugSaved) {
                 debugSaved = true
                 saveDebug(nodes)
