@@ -1,0 +1,1065 @@
+package com.example.quizhelper
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+class QuizService : AccessibilityService() {
+    private var megaScreenScrolled = false
+    private var superScreenScrolled = false
+    private var myOffersAddedBack = false
+
+    class N(
+        val cls: String,
+        val text: String,
+        val desc: String,
+        val r: Rect,
+        val clickable: Boolean,
+        val node: AccessibilityNodeInfo
+    )
+
+    companion object {
+        const val PKG = "com.quiz.earn.money.game"
+        const val GUARD_MS = 5000L      // same sawal par dobara tap se pehle
+        const val CGUARD_MS = 2000L     // Collect button dobara dabane se pehle
+        const val AD_WAIT_MS = 0L    // ad dikhne ke kitni der baad Close try kare
+        
+        const val AD_MAX = 90
+        val AD_LABELS = setOf(
+            "close", "close ad", "skip", "skip all", "skip ad", "skip ads", "skip video",
+            "x", "×", "✕", "✖", "छोड़ें", "बंद करें"
+        )
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val loop = object : Runnable {
+        override fun run() {
+            try {
+                tick()
+            } catch (e: Exception) {
+                Logger.add("error: " + e.message)
+            }
+            handler.postDelayed(this, 300)
+        }
+    }
+
+    private var lastClass = ""
+    private var lastQ = ""
+    private var lastNumber = ""
+    private var lastNumberTap = 0L
+    private var lastTap = 0L
+    private var lastCollect = 0L
+    private var lastMegaOfferTap = 0L
+    private var lastMegaClaimTap = 0L
+    private var megaOfferMissingLogged = false
+    private var lastStartOfferTap = 0L
+    private var lastGoBackLaunch = 0L
+    private var goBackActionPending = false
+    private var splitGoBackHandled = false
+    private var switchExitBackHandled = false
+    private var lastVivoBackAt = 0L
+    private var adSeen = 0L
+    private var adTries = 0
+    private var lastAdTry = 0L
+    private var lastAdTime = 0L
+    private var lastTargetSeenAt = 0L
+    private var recentAppTapPending = false
+    private var recentAppTapDeadline = 0L
+    private var lastFirstAppRetryAt = 0L
+
+    private var backs = 0
+    private var wasAd = false
+    private var answersRaw = "\u0000"
+    private var answers: Map<String, String> = HashMap()
+    private var debugSaved = false
+    private var blockLogged = false
+    private var apprLogged = false
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        Logger.init(applicationContext)
+        handler.removeCallbacks(loop)
+        handler.post(loop)
+        Logger.add("service chalu")
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(loop)
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() {}
+
+    private fun isIgnoredIcon(n: N): Boolean {
+        val d = (n.desc + " " + n.text).lowercase()
+        return d.contains("mute") || d.contains("sound") || d.contains("volume") || d.contains("ad choices")
+    }
+
+    private fun nearIgnored(n: N, ig: List<N>): Boolean {
+        for (g in ig) {
+            if (n.r.contains(g.r.centerX(), g.r.centerY()) || g.r.contains(n.r.centerX(), n.r.centerY())) return true
+        }
+        return false
+    }
+
+    private fun cornerDist(n: N, w: Int): Double {
+        val dl = Math.hypot(n.r.centerX().toDouble(), n.r.centerY().toDouble())
+        val dr = Math.hypot((w - n.r.centerX()).toDouble(), n.r.centerY().toDouble())
+        return Math.min(dl, dr)
+    }
+
+    private fun isAdClass(c: String): Boolean {
+        val s = c.lowercase()
+        return s.contains("adactivity") || s.contains(".ads.") || s.contains("vungle") ||
+            s.contains("inmobi") || s.contains("applovin") || s.contains("unity3d") ||
+            s.contains("mbridge") || s.contains("mintegral") || s.contains("ironsource") ||
+            s.contains("chartboost") || s.contains("adcolony") || s.contains("startapp") ||
+            s.contains("pangle") || s.contains("bytedance") || s.contains("fyber") ||
+            s.contains("audiencenetwork")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            (event.packageName?.toString() == PKG || event.packageName?.toString() == "com.earn.money.online.cash.earning")
+        ) {
+            lastClass = event.className?.toString() ?: ""
+        }
+    }
+
+    // ---------- screen padhna ----------
+    private fun collect(node: AccessibilityNodeInfo, out: MutableList<N>, depth: Int) {
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        out.add(
+            N(
+                node.className?.toString() ?: "",
+                (node.text?.toString() ?: "").replace("\n", " "),
+                (node.contentDescription?.toString() ?: "").replace("\n", " "),
+                r,
+                node.isClickable,
+                node
+            )
+        )
+        if (depth > 40) return
+        for (i in 0 until node.childCount) {
+            val c = node.getChild(i) ?: continue
+            collect(c, out, depth + 1)
+        }
+    }
+
+    // ---------- tap ----------
+    private fun tapXY(x: Int, y: Int) {
+        val p = Path()
+        p.moveTo(x.toFloat(), y.toFloat())
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p, 0L, 50L))
+            .build()
+        dispatchGesture(g, null, null)
+    }
+
+    private fun clickNode(n: N) {
+        if (n.clickable && n.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+        tapXY(n.r.centerX(), n.r.centerY())
+    }
+
+    private fun back() {
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    private fun hasGoBackInPackage(packageId: String): Boolean {
+        if (packageId.isEmpty()) return false
+
+        for (window in getWindows()) {
+            val windowRoot = window.root ?: continue
+            if (windowRoot.packageName?.toString() != packageId) continue
+
+            val windowNodes = ArrayList<N>()
+            collect(windowRoot, windowNodes, 0)
+
+            if (windowNodes.any {
+                it.text.trim().equals("Go Back", ignoreCase = true) ||
+                it.desc.trim().equals("Go Back", ignoreCase = true)
+            }) return true
+        }
+
+        val activeRoot = rootInActiveWindow ?: return false
+        if (activeRoot.packageName?.toString() != packageId) return false
+
+        val activeNodes = ArrayList<N>()
+        collect(activeRoot, activeNodes, 0)
+        return activeNodes.any {
+            it.text.trim().equals("Go Back", ignoreCase = true) ||
+            it.desc.trim().equals("Go Back", ignoreCase = true)
+        }
+    }
+
+    // ---------- main loop ----------
+    private fun tick() {
+
+        val dAt = Store.dumpAt(this)
+        if (dAt > 0L && System.currentTimeMillis() >= dAt) {
+            Store.setDumpAt(this, 0L)
+            val rootOnlyDump = Store.rootDump(this)
+            Store.setRootDump(this, false)
+            val sb = StringBuilder()
+            var total = 0
+            val accessibleWindows = if (rootOnlyDump) emptyList() else getWindows()
+
+            if (accessibleWindows.isNotEmpty()) {
+                for ((windowIndex, window) in accessibleWindows.withIndex()) {
+                    val rt = window.root ?: continue
+                    val nodes = ArrayList<N>()
+                    collect(rt, nodes, 0)
+
+                    sb.append("===== WINDOW ").append(windowIndex + 1)
+                        .append(" | package: ").append(rt.packageName)
+                        .append(" | title: ").append(window.title ?: "")
+                        .append(" | type: ").append(window.type)
+                        .append(" | active: ").append(window.isActive)
+                        .append(" | focused: ").append(window.isFocused)
+                        .append(" =====\n")
+
+                    var count = 0
+                    for (n in nodes) {
+                        if (count >= 250) break
+                        if (n.r.height() < 20 && n.text.isEmpty() && n.desc.isEmpty()) continue
+
+                        val cls = n.cls.substringAfterLast('.')
+                        var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
+                        if (line.length > 160) line = line.substring(0, 160)
+
+                        sb.append(line).append("\n")
+                        count++
+                    }
+                    total += count
+                }
+            } else {
+                val rt = rootInActiveWindow
+                if (rt != null) {
+                    val nodes = ArrayList<N>()
+                    collect(rt, nodes, 0)
+
+                    sb.append("===== ACTIVE WINDOW | package: ")
+                        .append(rt.packageName)
+                        .append(" | window: ").append(lastClass)
+                        .append(" =====\n")
+
+                    for (n in nodes) {
+                        if (total >= 250) break
+                        if (n.r.height() < 20 && n.text.isEmpty() && n.desc.isEmpty()) continue
+
+                        val cls = n.cls.substringAfterLast('.')
+                        var line = "[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc} | click=${n.clickable}"
+                        if (line.length > 160) line = line.substring(0, 160)
+
+                        sb.append(line).append("\n")
+                        total++
+                    }
+                }
+            }
+
+            if (sb.isNotEmpty()) {
+                Store.setScreen(this, sb.toString())
+                Logger.add("multi-window screen dump saved ($total elements, ${accessibleWindows.size} windows)")
+            }
+        }
+        if (!Store.enabled(this)) return
+        Update.check(this, 300000L)
+        if (Update.blocked(this)) {
+            if (!blockLogged) {
+                blockLogged = true
+                Logger.add("You need to update your application - naya APK install karo")
+            }
+            return
+        }
+        Approval.check(this, if (Approval.allowed(this)) 300000L else 1000L)
+        if (!Approval.allowed(this)) {
+            if (!apprLogged) {
+                apprLogged = true
+                Logger.add("Device is not Approved - Get Approval from Admin")
+            }
+            return
+        }
+        apprLogged = false
+
+        val now = SystemClock.elapsedRealtime()
+
+        // VIVO_SWITCH_EXIT_BACK_PATCH
+        val switchExitWindows = getWindows()
+
+        val switchExitPopup = switchExitWindows.any { window ->
+            val root = window.root ?: return@any false
+            if (root.packageName?.toString() != "com.android.systemui") {
+                false
+            } else {
+                val nodes = ArrayList<N>()
+                collect(root, nodes, 0)
+
+                val hasSwitchApps = nodes.any {
+                    it.cls.endsWith("TextView") &&
+                    it.text.trim().equals("Switch apps", ignoreCase = true) &&
+                    it.r.left == 463 && it.r.top == 1323 &&
+                    it.r.right == 744 && it.r.bottom == 1426
+                }
+
+                val hasExitApp = nodes.any {
+                    it.cls.endsWith("TextView") &&
+                    it.text.trim().equals("Exit app", ignoreCase = true) &&
+                    it.r.left == 463 && it.r.top == 1480 &&
+                    it.r.right == 744 && it.r.bottom == 1535
+                }
+
+                hasSwitchApps && hasExitApp
+            }
+        }
+
+        val quizGameWindowFocused = switchExitWindows.any { window ->
+            window.root?.packageName?.toString() == PKG &&
+            window.isActive && window.isFocused
+        }
+
+        if (switchExitPopup && quizGameWindowFocused) {
+            if (!switchExitBackHandled) {
+                switchExitBackHandled = true
+                Logger.add("Switch/Exit exact bounds; Quiz game focused; Back pressed")
+                back()
+            }
+        } else {
+            switchExitBackHandled = false
+        }
+
+        if (goBackActionPending) return
+
+
+        // Recent Apps mein target TextView ko dhoondhkar ek baar tap karo.
+        if (recentAppTapPending) {
+            if (now >= recentAppTapDeadline) {
+                recentAppTapPending = false
+                recentAppTapDeadline = 0L
+                Logger.add("Recent Apps: target TextView nahi mila; timeout")
+            } else {
+                var targetTextView: N? = null
+
+                for (window in getWindows()) {
+                    val windowRoot = window.root ?: continue
+                    val windowNodes = ArrayList<N>()
+                    collect(windowRoot, windowNodes, 0)
+
+                    targetTextView = windowNodes.firstOrNull {
+                        it.cls.endsWith("TextView") &&
+                        it.text.trim().equals(
+                            "Captcha Earn/Quiz & Earn",
+                            ignoreCase = true
+                        )
+                    }
+
+                    if (targetTextView != null) break
+                }
+
+                if (targetTextView != null) {
+                    clickNode(targetTextView)
+                    recentAppTapPending = false
+                    recentAppTapDeadline = 0L
+                    return
+                }
+            }
+        }
+
+        // PACKAGE_ADDED broadcast miss ho jaye to expected App Link package poll karo.
+        val expectedInstall = Store.firstInstallExpectedPackage(this)
+        if (expectedInstall.isNotEmpty() && Store.isFirstInstallTracking(this)) {
+            try {
+                packageManager.getApplicationInfo(expectedInstall, 0)
+
+                if (Store.captureFirstTrackedInstall(this, expectedInstall)) {
+                    Store.queueFirstInstalledAppLaunch(this, expectedInstall)
+                    Logger.add("FIRST APP INSTALLED | Package: $expectedInstall | Detected by package polling")
+                    Logger.add("Newly installed app queued for automatic launch")
+                }
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                // App abhi install nahi hui; next service tick mein dobara check hoga.
+            } catch (e: Exception) {
+                Logger.add("Install polling error for $expectedInstall: " + e.message)
+            }
+        }
+
+        // First detected app ko automatically open karo.
+        val pendingApp = Store.pendingFirstInstalledApp(this)
+        if (pendingApp.isNotEmpty()) {
+            Store.clearPendingFirstInstalledApp(this)
+
+            try {
+                val appIntent = packageManager.getLaunchIntentForPackage(pendingApp)
+
+                if (appIntent != null) {
+                    appIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+
+                    startActivity(appIntent)
+                    Store.setActiveFirstInstalledApp(this, pendingApp)
+                    Store.setTargetGameLaunchAt(
+                        this,
+                        SystemClock.elapsedRealtime() + 132000L
+                    )
+                    Logger.add("First installed app opened: $pendingApp")
+                    Logger.add("Target game will launch after 2.2 minutes")
+                } else {
+                    Logger.add("Installed app has no launch activity: $pendingApp")
+                }
+            } catch (e: Exception) {
+                Logger.add("Installed app launch error: " + e.message)
+            }
+            return
+        }
+
+        // 2.2 minutes after opening the newly installed app, launch target game.
+        val targetLaunchAt = Store.targetGameLaunchAt(this)
+
+        // 2.2 minutes ke dauran latest installed app foreground mein rakho.
+        if (targetLaunchAt > 0L && now < targetLaunchAt) {
+            val firstApp = Store.activeFirstInstalledApp(this)
+            val foregroundPkg = rootInActiveWindow?.packageName?.toString() ?: ""
+
+            if (firstApp.isNotEmpty() &&
+                foregroundPkg != firstApp &&
+                now - lastFirstAppRetryAt >= 1500L
+            ) {
+                lastFirstAppRetryAt = now
+                try {
+                    val retryIntent = packageManager.getLaunchIntentForPackage(firstApp)
+                    if (retryIntent != null) {
+                        retryIntent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        startActivity(retryIntent)
+                        Logger.add("First installed app foreground se hati; dobara open ki: $firstApp")
+                    } else {
+                        Logger.add("First installed app launch intent nahi mila: $firstApp")
+                    }
+                } catch (e: Exception) {
+                    Logger.add("First installed app retry error: " + e.message)
+                }
+            }
+        }
+
+        if (targetLaunchAt > 0L && now >= targetLaunchAt) {
+            Store.clearTargetGameLaunchAt(this)
+
+            Store.clearActiveFirstInstalledApp(this)
+
+            if (Store.splitScreen(this)) {
+                val recentsDone = performGlobalAction(GLOBAL_ACTION_RECENTS)
+
+                if (recentsDone) {
+                    recentAppTapPending = true
+                    recentAppTapDeadline = now + 10000L
+                    Logger.add("2.2 minutes complete: Recent Apps opened; target TextView search started")
+                } else {
+                    Logger.add("2.2 minutes complete: Recent Apps open nahi hua")
+                }
+                return
+            } else {
+
+                try {
+                    val launchIntent = packageManager.getLaunchIntentForPackage(PKG)
+
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        startActivity(launchIntent)
+                        Logger.add("2.2 minutes complete: target game launched; normal detection resumed")
+                    } else {
+                        Logger.add("Target game launch intent nahi mila")
+                    }
+                } catch (e: Exception) {
+                    Logger.add("Target game launch error: " + e.message)
+                }
+                return
+            }
+        }
+
+        // Prefer target earning-app window, even when another split-screen pane is focused.
+        // Never process Telegram or dispatch gestures to its window.
+        // Split Screen: dono alag apps ke Go Back detect karo.
+        if (Store.splitScreen(this)) {
+            val accessibleWindows = getWindows()
+
+            val goBackPackages = accessibleWindows.mapNotNull { window ->
+                val windowRoot = window.root ?: return@mapNotNull null
+                val windowNodes = ArrayList<N>()
+                collect(windowRoot, windowNodes, 0)
+
+                val hasGoBack = windowNodes.any {
+                    it.text.trim().equals("Go Back", ignoreCase = true) ||
+                    it.desc.trim().equals("Go Back", ignoreCase = true)
+                }
+
+                if (hasGoBack) windowRoot.packageName?.toString() else null
+            }.distinct()
+
+            if (goBackPackages.size < 2) {
+                splitGoBackHandled = false
+            }
+
+            if (goBackPackages.size >= 2 &&
+                !splitGoBackHandled &&
+                now - lastGoBackLaunch >= 5000L
+            ) {
+                splitGoBackHandled = true
+                lastGoBackLaunch = now
+
+                if (Store.block(this)) {
+                    Logger.add("Block ON: split-screen Double Go Back detected; automatic actions skipped")
+                    return
+                }
+
+                goBackActionPending = true
+                Logger.add("Split Screen: Go Back detected; 3-second delay started")
+                handler.postDelayed({
+                    try {
+                        if (!Store.block(this@QuizService)) {
+                            Logger.add("Split Screen: 3-second wait complete; Home action")
+                            val homeDone = performGlobalAction(GLOBAL_ACTION_HOME)
+
+                            if (!homeDone) {
+                                Logger.add("Home action perform nahi hua")
+                            }
+
+                            handler.postDelayed({
+                                try {
+                                    val launch = packageManager.getLaunchIntentForPackage(packageName)
+                                    if (launch != null) {
+                                        launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
+                                        launch.addFlags(
+                                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        )
+                                        startActivity(launch)
+                                        Logger.add("Home ke baad QuizHelper open kiya")
+                                    } else {
+                                        Logger.add("QuizHelper launch intent nahi mila")
+                                    }
+                                } catch (e: Exception) {
+                                    Logger.add("QuizHelper launch error: " + e.message)
+                                } finally {
+                                    goBackActionPending = false
+                                }
+                            }, 700L)
+                        } else {
+                            goBackActionPending = false
+                            Logger.add("Block ON: delayed split-screen Go Back action skipped")
+                        }
+                    } catch (e: Exception) {
+                        goBackActionPending = false
+                        Logger.add("Delayed split-screen Go Back error: " + e.message)
+                    }
+                }, 3000L)
+                return
+            }
+        } else {
+            splitGoBackHandled = false
+        }
+
+        val targetWindow = getWindows().firstOrNull {
+            it.root?.packageName?.toString() == PKG
+        }
+        val root = targetWindow?.root
+            ?: rootInActiveWindow?.takeIf {
+                it.packageName?.toString() != "org.telegram.messenger"
+            }
+            ?: return
+        val pkg = root.packageName?.toString() ?: ""
+
+        // Calculate coordinates relative to the target app window.
+        val windowBounds = Rect()
+        root.getBoundsInScreen(windowBounds)
+        if (windowBounds.width() <= 0 || windowBounds.height() <= 0) return
+
+        val windowLeft = windowBounds.left
+        val windowTop = windowBounds.top
+        val sw = windowBounds.width()
+        val sh = windowBounds.height()
+        val sc = minOf(sw / 1080f, sh / 2392f)
+        ClickText.step(this, SystemClock.elapsedRealtime())
+        val isSplitWindow = sw < 900 || sh < 1800
+
+        val numberTopMin = if (isSplitWindow) 100f * sc else 400f
+        val numberBottomMax = if (isSplitWindow) 1100f * sc else 900f
+        val numberLeftMin = if (isSplitWindow) 20f * sc else 200f
+        val numberRightMax = if (isSplitWindow) 900f * sc else 900f
+
+        val questionTopMin = if (isSplitWindow) 100f * sc else 430f
+        val questionTopMax = if (isSplitWindow) 900f * sc else 640f
+        val questionLeftMax = if (isSplitWindow) 200f * sc else 200f
+
+        // Vivo App Store foreground mein ho to Back repeat karo.
+        if (pkg == "com.vivo.appstore") {
+            if (now - lastVivoBackAt >= 500L) {
+                lastVivoBackAt = now
+                back()
+                Logger.add("Vivo App Store foreground: Back pressed")
+            }
+            return
+        }
+
+        if (pkg != PKG && !(pkg == "com.earn.money.online.cash.earning" && isAdClass(lastClass))) {
+            wasAd = false
+            // App Link 1 se khule Play Store page par Install detect karo.
+            if (pkg == "com.android.vending") {
+                val expectedPackage = Store.pendingInstallPackage(this)
+                val pendingAt = Store.pendingInstallAt(this)
+                val age = now - pendingAt
+
+                // App Link session mein purana target timestamp use na ho.
+                if (expectedPackage.isNotEmpty()) {
+                    lastTargetSeenAt = 0L
+                }
+
+                if (expectedPackage.isNotEmpty() && pendingAt > 0L &&
+                    age in 0L..30000L
+                ) {
+                    val playNodes = ArrayList<N>()
+                    collect(root, playNodes, 0)
+
+                    val install = playNodes.firstOrNull {
+                        it.text.trim().equals("Install", ignoreCase = true) ||
+                        it.desc.trim().equals("Install", ignoreCase = true)
+                    }
+
+                    if (install != null) {
+                        Logger.add("Play Store Install found for App Link target: $expectedPackage")
+                        clickNode(install)
+                        Store.clearPendingInstall(this)
+                    }
+                    return
+                }
+
+                if (expectedPackage.isNotEmpty() && age > 30000L) {
+                    Store.clearPendingInstall(this)
+                    Logger.add("Play Store install session expired")
+                }
+
+                // App Link Play Store: 10-second Back hold.
+                val appLinkOpenedAt = Store.appLinkOpenedAt(this)
+                if (appLinkOpenedAt > 0L &&
+                    now - appLinkOpenedAt in 0L until 10000L
+                ) {
+                    return
+                }
+
+                // Target app ke andar se Play Store khula ho to Back.
+                if (lastTargetSeenAt > 0L &&
+                    now - lastTargetSeenAt < 20000L
+                ) {
+                    lastTargetSeenAt = 0L
+                    back()
+                    Logger.add("Target app se Play Store khula, Back dabaya")
+                    return
+                }
+            }
+
+            // Existing ad ke baad Play Store/Chrome Back logic.
+            if ((pkg == "com.android.vending" || pkg == "com.android.chrome") &&
+                now - lastAdTime < 20000L && backs < 3
+            ) {
+                backs++
+                back()
+                Logger.add("ad ke baad Play Store/Chrome khula, Back dabaya ($backs)")
+            }
+            return
+        }
+
+        lastTargetSeenAt = now
+
+        val nodes = ArrayList<N>()
+        collect(root, nodes, 0)
+
+        // My Offers confirmation: press Back once.
+        val myOffersAddedMessage =
+            "Your app has been added to My Offers. Complete milestones to earn more coins!"
+
+        val myOffersAdded = nodes.any {
+            it.text.contains(myOffersAddedMessage, ignoreCase = true) ||
+            it.desc.contains(myOffersAddedMessage, ignoreCase = true)
+        }
+
+        if (myOffersAdded) {
+            if (!myOffersAddedBack) {
+                myOffersAddedBack = true
+                val completedIndex = Store.nextAppLinkIndex(this)
+                Store.advanceAppLinkIndex(this)
+                Logger.add("My Offers confirmation detected for App Link $completedIndex; next link: ${Store.nextAppLinkIndex(this)}")
+                back()
+            }
+            return
+        } else {
+            myOffersAddedBack = false
+        }
+
+
+        // Go Back sirf detect karna hai; button par click/tap bilkul nahi karna.
+        val goBackButton = if (Store.splitScreen(this)) null else nodes.firstOrNull {
+            it.text.trim().equals("Go Back", ignoreCase = true) ||
+            it.desc.trim().equals("Go Back", ignoreCase = true)
+        }
+        if (goBackButton != null &&
+            now - lastGoBackLaunch >= 5000L
+        ) {
+            lastGoBackLaunch = now
+            goBackActionPending = true
+            Logger.add("Go Back detect hua; button ko tap kiye bina 3-second delay started")
+            handler.postDelayed({
+                try {
+                    val launch = packageManager.getLaunchIntentForPackage(packageName)
+                    if (launch != null) {
+                        launch.putExtra("AUTO_OPEN_NEXT_APP_LINK", true)
+                        launch.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        Logger.add("Go Back ke 3 seconds baad QuizHelper open kar rahe hain")
+                        startActivity(launch)
+                    } else {
+                        Logger.add("QuizHelper launch intent nahi mila")
+                    }
+                } catch (e: Exception) {
+                    Logger.add("Delayed Go Back launch error: " + e.message)
+                } finally {
+                    goBackActionPending = false
+                }
+            }, 3000L)
+            return
+        }
+
+        // Mega Offer Claim Now - CaptchaHelper jaisa behavior
+        val hasMegaOfferCard = nodes.any {
+            it.text.trim().equals("MEGA OFFER", ignoreCase = true) ||
+            it.desc.trim().equals("MEGA OFFER", ignoreCase = true)
+        }
+
+        val megaClaimNow = nodes.firstOrNull {
+            it.text.trim().equals("Claim Now", ignoreCase = true) ||
+            it.desc.trim().equals("Claim Now", ignoreCase = true)
+        }
+
+        if (hasMegaOfferCard && megaClaimNow != null &&
+            now - lastMegaClaimTap >= 5000L
+        ) {
+            lastMegaClaimTap = now
+            val x = megaClaimNow.r.centerX()
+            val y = megaClaimNow.r.centerY()
+            Logger.add("Mega Offer Claim Now tap: x=$x y=$y")
+            tapXY(x, y)
+            return
+        }
+
+        // Mega Offer aur Super Offer screens ki alag scroll detection
+        val megaScreen = nodes.any {
+            it.text.trim().equals("Mega Offer", ignoreCase = true)
+        } && nodes.any {
+            it.text.trim().equals("Mega Gems Collected", ignoreCase = true)
+        }
+
+        val superScreen = nodes.any {
+            it.text.trim().equals("Super Offer", ignoreCase = true)
+        } && nodes.any {
+            it.text.trim().equals("Gems Collected!", ignoreCase = true)
+        }
+
+        if (megaScreen || superScreen) {
+            val alreadyScrolled = if (megaScreen) megaScreenScrolled else superScreenScrolled
+
+            if (!alreadyScrolled) {
+                val w = resources.displayMetrics.widthPixels
+                val h = resources.displayMetrics.heightPixels
+                val path = Path().apply {
+                    moveTo(w * 0.5f, h * 0.75f)
+                    lineTo(w * 0.5f, h * 0.30f)
+                }
+
+                val gesture = GestureDescription.Builder()
+                    .addStroke(
+                        GestureDescription.StrokeDescription(path, 0L, 450L)
+                    )
+                    .build()
+
+                if (dispatchGesture(gesture, null, null)) {
+                    if (megaScreen) megaScreenScrolled = true
+                    if (superScreen) superScreenScrolled = true
+                    Logger.add("Offer screen: upward scroll dispatched")
+                }
+                return
+            }
+        } else {
+            megaScreenScrolled = false
+            superScreenScrolled = false
+        }
+
+        val targetText = "Go to Mega Offer"
+        val megaOffer = nodes.firstOrNull {
+            it.text.contains(targetText, ignoreCase = true) ||
+            it.desc.contains(targetText, ignoreCase = true)
+        }
+
+        if (megaOffer != null && now - lastMegaOfferTap >= 2500L) {
+            lastMegaOfferTap = now
+
+            val x = megaOffer.r.centerX()
+            val y = megaOffer.r.centerY()
+
+            Logger.add("Mega Offer direct tap: x=$x y=$y")
+            tapXY(x, y)
+            return
+        }
+
+        val offerRelatedScreen = nodes.any {
+            it.text.contains("offer", ignoreCase = true) ||
+            it.desc.contains("offer", ignoreCase = true)
+        }
+
+        if (megaOffer != null) {
+            megaOfferMissingLogged = false
+        } else if (offerRelatedScreen && !megaOfferMissingLogged) {
+            megaOfferMissingLogged = true
+            Logger.add("Mega Offer not found in accessibility nodes")
+        } else if (!offerRelatedScreen) {
+            megaOfferMissingLogged = false
+        }
+
+        // Start Offer: visible button ko har 500ms par repeat tap karo
+        val startOffer = nodes.firstOrNull {
+            it.cls.endsWith("Button") &&
+            it.text.trim().equals("Start Offer", ignoreCase = true)
+        }
+
+        if (startOffer != null && now - lastStartOfferTap >= 500L) {
+            lastStartOfferTap = now
+            val x = startOffer.r.centerX()
+            val y = startOffer.r.centerY()
+            Logger.add("Start Offer repeat tap: x=$x y=$y")
+            tapXY(x, y)
+            return
+        } else if (startOffer != null) {
+            return
+        }
+
+        // Window size and scale were calculated above.
+        // Collect Gem & Continue
+        for (n in nodes) {
+            if (n.cls.endsWith("Button") && n.text.startsWith("Collect Gem")) {
+                lastClass = ""
+                wasAd = false
+                if (now - lastCollect >= CGUARD_MS) {
+                    lastCollect = now
+                    tapXY(n.r.centerX(), n.r.centerY())
+                    Logger.add("Collect Gem & Continue dabaya")
+                }
+                return
+            }
+        }
+
+        // Number matching question (Accessibility text, no OCR)
+        val numberNode = nodes.firstOrNull { n ->
+            n.cls.endsWith("TextView") &&
+            n.text.trim().matches(Regex("\\d{3,}")) &&
+            (n.r.top - windowTop) >= numberTopMin &&
+            (n.r.bottom - windowTop) <= numberBottomMax &&
+            (n.r.left - windowLeft) >= numberLeftMin &&
+            (n.r.right - windowLeft) <= numberRightMax &&
+            n.r.width() >= 100 * sc &&
+            n.r.height() >= 80 * sc
+        }
+
+        if (numberNode != null) {
+            val target = numberNode.text.trim()
+            val match = nodes.firstOrNull { n ->
+                n.cls.endsWith("Button") &&
+                n.clickable &&
+                n.text.trim() == target
+            }
+
+            if (match != null) {
+                if (target != lastNumber || now - lastNumberTap >= GUARD_MS) {
+                    lastNumber = target
+                    lastNumberTap = now
+                    tapXY(match.r.centerX(), match.r.centerY())
+                    Logger.add("number match: $target tap kiya")
+                }
+                return
+            }
+        }
+
+        // Sawal + options
+        var q = ""
+        val opts = ArrayList<Opt>()
+        val questionCandidates = ArrayList<N>()
+        var firstOptionTop = Int.MAX_VALUE
+
+        for (n in nodes) {
+            if (n.cls.endsWith("Button")) {
+                val t = n.text
+                if (t.length >= 3 && t[0] in 'A'..'D' && t[1] == ' ') {
+                    opts.add(Opt(t.substring(0, 1), t.substring(2), n.r.centerX(), n.r.centerY()))
+                    if (n.r.top < firstOptionTop) {
+                        firstOptionTop = n.r.top
+                    }
+                }
+            } else if (n.cls.endsWith("TextView")) {
+                if (n.text.isNotBlank() &&
+                    (n.r.top - windowTop) >= questionTopMin &&
+                    (n.r.top - windowTop) < questionTopMax &&
+                    (n.r.left - windowLeft) < questionLeftMax
+                ) {
+                    questionCandidates.add(n)
+                }
+            }
+        }
+
+        // Heading jaise MATH ko chhodkar options se pehle wala sawal chuno.
+        val questionNode = questionCandidates
+            .filter { it.r.bottom < firstOptionTop }
+            .maxByOrNull { it.r.top }
+
+        q = questionNode?.text ?: ""
+        if (q.isNotEmpty() && opts.isNotEmpty()) {
+            lastClass = ""
+            wasAd = false
+            answerStep(q, opts, now)
+            return
+        }
+
+        // Ad
+        if (isAdClass(lastClass)) {
+            lastAdTime = now
+            adStep(nodes, now, sc, sw, sh)
+        } else {
+            wasAd = false
+        }
+    }
+
+    private fun answerStep(q: String, opts: List<Opt>, now: Long) {
+        if (q == lastQ && now - lastTap < GUARD_MS) return
+        val raw = Store.answers(this)
+        if (raw != answersRaw) {
+            answersRaw = raw
+            answers = Logic.parseAnswers(raw)
+        }
+        var ans: String? = answers[Logic.norm(q)]
+        if (ans == null) ans = Logic.calc(q)
+        if (ans == null) {
+            Store.addUnknown(this, q)
+            Logger.add("jawab nahi pata: $q")
+            lastQ = q
+            lastTap = now + 52000L
+            return
+        }
+        val pick = Logic.pick(ans, opts)
+        lastQ = q
+        lastTap = now
+        if (pick == null) {
+            Logger.add("options mein jawab nahi mila: $q (jawab: $ans)")
+            lastTap = now + 52000L
+            return
+        }
+        tapXY(pick.cx, pick.cy)
+        Logger.add("sawal: $q -> ${pick.letter} ($ans)")
+    }
+
+    private fun adStep(nodes: List<N>, now: Long, sc: Float, w: Int, h: Int) {
+        val ox = nodes.firstOrNull()?.r?.left ?: 0
+        val oy = nodes.firstOrNull()?.r?.top ?: 0
+        for (n0 in nodes) n0.r.offset(-ox, -oy)
+        try {
+            adStepRun(nodes, now, w, h, ox, oy)
+        } finally {
+            for (n0 in nodes) n0.r.offset(ox, oy)
+        }
+    }
+
+    private fun adStepRun(nodes: List<N>, now: Long, w: Int, h: Int, ox: Int, oy: Int) {
+        val sc = Math.min(w, h) / 1080f
+        if (!wasAd) {
+            wasAd = true
+            adSeen = now
+            adTries = 0
+            lastAdTry = 0L
+            backs = 0
+            debugSaved = false
+            Logger.add("ad mila")
+        }
+        if (now - adSeen < AD_WAIT_MS) return
+
+        if (adTries >= AD_MAX) return
+        if (now - lastAdTry < 500L) return
+        adTries++
+
+        val ig = nodes.filter { isIgnoredIcon(it) }
+        var label: N? = null
+        var corner: N? = null
+        for (n in nodes) {
+            val bw = n.r.width()
+            val bh = n.r.height()
+            if (bw <= 0 || bh <= 0) continue
+            if (n.r.right <= 0 || n.r.left >= w || n.r.bottom <= 0 || n.r.top >= h) continue
+            if ((label == null || cornerDist(n, w) < cornerDist(label, w)) && n.r.centerY() < h / 2) {
+                val t = n.text.trim().lowercase()
+                val d = n.desc.trim().lowercase()
+                if ((t.isNotEmpty() && AD_LABELS.contains(t)) || (d.isNotEmpty() && AD_LABELS.contains(d))) {
+                    label = n
+                }
+            }
+            if ((corner == null || cornerDist(n, w) < cornerDist(corner, w)) &&
+                n.r.top < 400 * sc && !(n.desc + n.text).lowercase().contains("privacy") && !nearIgnored(n, ig) &&
+                bw >= 40 * sc && bw <= 300 * sc && bh >= 40 * sc && bh <= 300 * sc &&
+                (n.r.left < 0.324f * w || n.r.right > 0.676f * w)
+            ) {
+                corner = n
+            }
+        }
+        val target = label ?: nodes.firstOrNull { lastClass.lowercase().contains("inmobi") && it.cls.endsWith("TextView") && it.text.isEmpty() && it.desc.isEmpty() && it.r.width() in (60 * sc).toInt()..(80 * sc).toInt() && it.r.height() in (60 * sc).toInt()..(80 * sc).toInt() && it.r.left in (30 * sc).toInt()..(60 * sc).toInt() && it.r.top in (90 * sc).toInt()..(140 * sc).toInt() } ?: corner ?: nodes.firstOrNull { it.desc.trim().lowercase() == "back" && it.r.width() >= 30 * sc && it.r.width() <= 300 * sc && it.r.height() >= 30 * sc && it.r.height() <= 300 * sc && it.r.left >= 0 && it.r.right <= w && it.r.top >= 0 && it.r.bottom <= h }
+        if (target != null) {
+            if (!isAdClass(lastClass)) return
+            tapXY(target.r.centerX() + ox, target.r.centerY() + oy)
+            lastAdTry = now
+            val kind = if (label != null) "label" else "icon"
+            Logger.add("ad: tap kiya ($adTries) ${target.r.centerX()},${target.r.centerY()} [$kind]")
+            if (adTries == 6 && !debugSaved) {
+                debugSaved = true
+                saveDebug(nodes)
+            }
+        } else {
+            Logger.add("ad: Close/Skip button nahi mila ($adTries)")
+            if (!debugSaved) {
+                debugSaved = true
+                saveDebug(nodes)
+            }
+        }
+    }
+
+    private fun saveDebug(nodes: List<N>) {
+        val sb = StringBuilder()
+        for (n in nodes) {
+            val cls = n.cls.substringAfterLast('.')
+            sb.append("[${n.r.left},${n.r.top}][${n.r.right},${n.r.bottom}] | $cls | text=${n.text} | desc=${n.desc}\n")
+        }
+        Store.setDebug(this, sb.toString())
+    }
+}
