@@ -15,6 +15,9 @@ class QuizService : AccessibilityService() {
     private var megaScreenScrolled = false
     private var superScreenScrolled = false
     private var myOffersAddedBack = false
+    private var myOffersBackInProgress = false
+    private var myOffersBackCount = 0
+    private var myOffersBackRunnable: Runnable? = null
 
     class N(
         val cls: String,
@@ -94,6 +97,9 @@ class QuizService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(loop)
+        myOffersBackRunnable?.let { handler.removeCallbacks(it) }
+        myOffersBackRunnable = null
+        myOffersBackInProgress = false
         super.onDestroy()
     }
 
@@ -170,6 +176,36 @@ class QuizService : AccessibilityService() {
     private fun clickNode(n: N) {
         if (n.clickable && n.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
         tapXY(n.r.centerX(), n.r.centerY())
+    }
+
+    private fun startMyOffersBackSequence() {
+        myOffersBackRunnable?.let { handler.removeCallbacks(it) }
+        myOffersBackInProgress = true
+        myOffersBackCount = 0
+
+        val task = object : Runnable {
+            override fun run() {
+                if (!myOffersBackInProgress) {
+                    myOffersBackRunnable = null
+                    return
+                }
+
+                back()
+                myOffersBackCount++
+                Logger.add("My Offers Back ${myOffersBackCount}/5")
+
+                if (myOffersBackCount < 5) {
+                    handler.postDelayed(this, 2000L)
+                } else {
+                    myOffersBackInProgress = false
+                    myOffersBackRunnable = null
+                    Logger.add("My Offers: 5 Back presses completed")
+                }
+            }
+        }
+
+        myOffersBackRunnable = task
+        handler.post(task)
     }
 
     private fun back() {
@@ -293,6 +329,41 @@ class QuizService : AccessibilityService() {
         apprLogged = false
 
         val now = SystemClock.elapsedRealtime()
+
+        // My Offers confirmation: scan all accessible windows before other automation returns.
+        val myOffersAddedMessages = listOf(
+            "Your app has been added to My Offers. Complete milestones to earn more coins!",
+            "Verification Successful!",
+            "App added to your offers. Complete milestones to earn more!"
+        )
+
+        val myOffersAddedEarly = getWindows().any { window ->
+            val windowRoot = window.root ?: return@any false
+            val windowNodes = ArrayList<N>()
+            collect(windowRoot, windowNodes, 0)
+            windowNodes.any { node ->
+                myOffersAddedMessages.any { message ->
+                    node.text.contains(message, ignoreCase = true) ||
+                    node.desc.contains(message, ignoreCase = true)
+                }
+            }
+        }
+
+        if (myOffersAddedEarly) {
+            if (!myOffersAddedBack) {
+                myOffersAddedBack = true
+                val completedIndex = Store.nextAppLinkIndex(this)
+                Store.advanceAppLinkIndex(this)
+                Logger.add("My Offers confirmation detected for App Link $completedIndex; next link: ${Store.nextAppLinkIndex(this)}")
+                Logger.add("My Offers: starting 5 Back presses")
+                startMyOffersBackSequence()
+            }
+            return
+        }
+
+        if (myOffersBackInProgress) return
+        myOffersAddedBack = false
+
 
         // VIVO_SWITCH_EXIT_BACK_PATCH
         val switchExitWindows = getWindows()
@@ -720,27 +791,7 @@ class QuizService : AccessibilityService() {
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
 
-        // My Offers confirmation: press Back once.
-        val myOffersAddedMessage =
-            "Your app has been added to My Offers. Complete milestones to earn more coins!"
 
-        val myOffersAdded = nodes.any {
-            it.text.contains(myOffersAddedMessage, ignoreCase = true) ||
-            it.desc.contains(myOffersAddedMessage, ignoreCase = true)
-        }
-
-        if (myOffersAdded) {
-            if (!myOffersAddedBack) {
-                myOffersAddedBack = true
-                val completedIndex = Store.nextAppLinkIndex(this)
-                Store.advanceAppLinkIndex(this)
-                Logger.add("My Offers confirmation detected for App Link $completedIndex; next link: ${Store.nextAppLinkIndex(this)}")
-                back()
-            }
-            return
-        } else {
-            myOffersAddedBack = false
-        }
 
 
         // Go Back sirf detect karna hai; button par click/tap bilkul nahi karna.
