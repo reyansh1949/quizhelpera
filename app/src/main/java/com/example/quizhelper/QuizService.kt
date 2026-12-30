@@ -254,7 +254,9 @@ class QuizService : AccessibilityService() {
             "share this link directly",
             "daily missions",
             "top earners",
-            "compete for daily & weekly bonus coins"
+            "compete for daily & weekly bonus coins",
+            "your quiz n’ earn account is linked",
+            "your quiz n' earn account is linked"
         )
 
         var matched = false
