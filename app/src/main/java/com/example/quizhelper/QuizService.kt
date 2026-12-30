@@ -212,8 +212,8 @@ class QuizService : AccessibilityService() {
         handler.post(task)
     }
 
-    private fun back() {
-        performGlobalAction(GLOBAL_ACTION_BACK)
+    private fun back(): Boolean {
+        return performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
     private fun hasGoBackInPackage(packageId: String): Boolean {
@@ -246,10 +246,10 @@ class QuizService : AccessibilityService() {
 
     // BACK_ON_REFERRAL_MISSIONS_PATCH
     private var referralMissionsBackHandled = false
+    private var lastReferralMissionsBackAttempt = 0L
 
     private fun handleReferralMissionsBack(): Boolean {
         val targetPackages = setOf(PKG)
-
         val phrases = listOf(
             "share this link directly",
             "daily missions",
@@ -259,60 +259,61 @@ class QuizService : AccessibilityService() {
             "your quiz n' earn account is linked"
         )
 
-        var matched = false
+        val nodes = ArrayList<N>()
+        var targetWindowFound = false
 
         for (window in getWindows()) {
-            val rt = window.root ?: continue
-            val packageId = rt.packageName?.toString() ?: continue
-
+            val windowRoot = window.root ?: continue
+            val packageId = windowRoot.packageName?.toString() ?: continue
             if (packageId !in targetPackages) continue
 
-            val nodes = ArrayList<N>()
-            collect(rt, nodes, 0)
-
-            matched = nodes.any { node ->
-                val text = (node.text + " " + node.desc)
-                    .lowercase()
-                    .replace(Regex("\\s+"), " ")
-                    .trim()
-
-                phrases.any { text.contains(it) }
-            }
-
-            if (matched) break
+            targetWindowFound = true
+            collect(windowRoot, nodes, 0)
         }
 
-        if (!matched) {
-            val rt = rootInActiveWindow
-            val activePackage = rt?.packageName?.toString() ?: ""
-
-            if (rt != null && activePackage in targetPackages) {
-                val nodes = ArrayList<N>()
-                collect(rt, nodes, 0)
-
-                matched = nodes.any { node ->
-                    val text = (node.text + " " + node.desc)
-                        .lowercase()
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
-
-                    phrases.any { text.contains(it) }
-                }
+        if (!targetWindowFound) {
+            val root = rootInActiveWindow
+            val packageId = root?.packageName?.toString() ?: ""
+            if (root != null && packageId in targetPackages) {
+                targetWindowFound = true
+                collect(root, nodes, 0)
             }
+        }
+
+        if (!targetWindowFound) {
+            referralMissionsBackHandled = false
+            lastReferralMissionsBackAttempt = 0L
+            return false
+        }
+
+        val matched = nodes.any { node ->
+            val value = (node.text + " " + node.desc)
+                .lowercase()
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            phrases.any { value.contains(it.lowercase()) }
         }
 
         if (!matched) {
             referralMissionsBackHandled = false
+            lastReferralMissionsBackAttempt = 0L
             return false
         }
 
-        if (!referralMissionsBackHandled) {
+        if (referralMissionsBackHandled) return false
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastReferralMissionsBackAttempt < 1200L) return false
+        lastReferralMissionsBackAttempt = now
+
+        if (back()) {
             referralMissionsBackHandled = true
-            Logger.add("Referral/Missions text detected; Back pressed")
-            back()
+            Logger.add("Referral/Missions detected; system Back action dispatched")
+            return true
         }
 
-        return true
+        Logger.add("Referral/Missions detected; system Back action failed, will retry")
+        return false
     }
 
     // ---------- main loop ----------
