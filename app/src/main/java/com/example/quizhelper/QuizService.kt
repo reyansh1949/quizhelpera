@@ -243,6 +243,76 @@ class QuizService : AccessibilityService() {
         }
     }
 
+
+    // BACK_ON_REFERRAL_MISSIONS_PATCH
+    private var referralMissionsBackHandled = false
+
+    private fun handleReferralMissionsBack(): Boolean {
+        val targetPackages = setOf(PKG)
+
+        val phrases = listOf(
+            "share this link directly",
+            "daily missions",
+            "top earners",
+            "compete for daily & weekly bonus coins"
+        )
+
+        var matched = false
+
+        for (window in getWindows()) {
+            val rt = window.root ?: continue
+            val packageId = rt.packageName?.toString() ?: continue
+
+            if (packageId !in targetPackages) continue
+
+            val nodes = ArrayList<N>()
+            collect(rt, nodes, 0)
+
+            matched = nodes.any { node ->
+                val text = (node.text + " " + node.desc)
+                    .lowercase()
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+
+                phrases.any { text.contains(it) }
+            }
+
+            if (matched) break
+        }
+
+        if (!matched) {
+            val rt = rootInActiveWindow
+            val activePackage = rt?.packageName?.toString() ?: ""
+
+            if (rt != null && activePackage in targetPackages) {
+                val nodes = ArrayList<N>()
+                collect(rt, nodes, 0)
+
+                matched = nodes.any { node ->
+                    val text = (node.text + " " + node.desc)
+                        .lowercase()
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+
+                    phrases.any { text.contains(it) }
+                }
+            }
+        }
+
+        if (!matched) {
+            referralMissionsBackHandled = false
+            return false
+        }
+
+        if (!referralMissionsBackHandled) {
+            referralMissionsBackHandled = true
+            Logger.add("Referral/Missions text detected; Back pressed")
+            back()
+        }
+
+        return true
+    }
+
     // ---------- main loop ----------
     private fun tick() {
 
@@ -313,6 +383,9 @@ class QuizService : AccessibilityService() {
                 Logger.add("multi-window screen dump saved ($total elements, ${accessibleWindows.size} windows)")
             }
         }
+        // Referral/Missions detector runs even when Block or automation is ON.
+        if (handleReferralMissionsBack()) return
+
         if (!Store.enabled(this)) return
         Update.check(this, 300000L)
         if (Update.blocked(this)) {
