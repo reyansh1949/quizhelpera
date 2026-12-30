@@ -80,7 +80,6 @@ class QuizService : AccessibilityService() {
     private var lastFirstAppRetryAt = 0L
 
     // HOME_TEXT_REPEAT_PATCH
-    private var homeTextRepeatCount = 0
     private var homeTextLastTap = 0L
     private var homeTextScenario = ""
 
@@ -169,13 +168,13 @@ class QuizService : AccessibilityService() {
     }
 
     // ---------- tap ----------
-    private fun tapXY(x: Int, y: Int) {
+    private fun tapXY(x: Int, y: Int): Boolean {
         val p = Path()
         p.moveTo(x.toFloat(), y.toFloat())
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0L, 50L))
             .build()
-        dispatchGesture(g, null, null)
+        return dispatchGesture(g, null, null)
     }
 
     private fun clickNode(n: N) {
@@ -812,12 +811,10 @@ class QuizService : AccessibilityService() {
 
         if (visibleHomeScenario.isEmpty()) {
             homeTextScenario = ""
-            homeTextRepeatCount = 0
             homeTextLastTap = 0L
         } else {
             if (homeTextScenario != visibleHomeScenario) {
                 homeTextScenario = visibleHomeScenario
-                homeTextRepeatCount = 0
                 homeTextLastTap = 0L
             }
 
@@ -828,13 +825,16 @@ class QuizService : AccessibilityService() {
             }
 
             if (homeButton != null &&
-                homeTextRepeatCount < 5 &&
                 (homeTextLastTap == 0L || now - homeTextLastTap >= 2000L)
             ) {
-                if (homeButton.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    homeTextRepeatCount++
+                val x = homeButton.r.centerX()
+                val y = homeButton.r.centerY()
+
+                if (tapXY(x, y)) {
                     homeTextLastTap = now
-                    Logger.add("Home text scenario: tap ${homeTextRepeatCount}/5")
+                    Logger.add("Home text scenario: center gesture tap dispatched")
+                } else {
+                    Logger.add("Home text scenario: gesture dispatch failed")
                 }
             }
 
