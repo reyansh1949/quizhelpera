@@ -63,7 +63,6 @@ class QuizService : AccessibilityService() {
     private var lastMegaClaimTap = 0L
     private var megaOfferMissingLogged = false
     private var lastStartOfferTap = 0L
-    private var homeButtonHandled = false
     private var lastGoBackLaunch = 0L
     private var goBackActionPending = false
     private var splitGoBackHandled = false
@@ -641,11 +640,6 @@ class QuizService : AccessibilityService() {
                     try {
                         if (!Store.block(this@QuizService)) {
                             Logger.add("Split Screen: 3-second wait complete; Home action")
-                            val homeDone = performGlobalAction(GLOBAL_ACTION_HOME)
-
-                            if (!homeDone) {
-                                Logger.add("Home action perform nahi hua")
-                            }
 
                             handler.postDelayed({
                                 try {
@@ -791,23 +785,6 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
-
-        // Exact Home Button: tap only once while it remains visible.
-        val homeButton = nodes.firstOrNull {
-            it.cls.endsWith("Button") &&
-            it.text.trim().equals("Home", ignoreCase = true)
-        }
-
-        if (homeButton != null) {
-            if (!homeButtonHandled) {
-                homeButtonHandled = true
-                Logger.add("Home button detected; tapping Home")
-                clickNode(homeButton)
-            }
-            return
-        } else {
-            homeButtonHandled = false
-        }
 
 
 
