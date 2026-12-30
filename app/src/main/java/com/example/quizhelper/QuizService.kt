@@ -251,13 +251,21 @@ class QuizService : AccessibilityService() {
 
     private fun handleReferralMissionsBack(): Boolean {
         val targetPackages = setOf(PKG)
-        val phrases = listOf(
-            "share this link directly",
-            "daily missions",
-            "top earners",
-            "compete for daily & weekly bonus coins",
-            "your quiz n’ earn account is linked",
-            "your quiz n' earn account is linked"
+        // Back only when every exact text in a screen group is present.
+        val requiredTextGroups = mutableListOf(
+            listOf(
+                "Invite Friends & Earn",
+                "Get 300 coins when your friend makes their first withdrawal!"
+            ),
+            listOf(
+                "Daily Login Reward",
+                "Claim your daily bonus!"
+            ),
+            listOf(
+                "Compete for daily & weekly bonus coins"
+            ),
+            listOf("your quiz n’ earn account is linked"),
+            listOf("your quiz n' earn account is linked")
         )
 
         val nodes = ArrayList<N>()
@@ -287,12 +295,13 @@ class QuizService : AccessibilityService() {
             return false
         }
 
-        val matched = nodes.any { node ->
-            val value = (node.text + " " + node.desc)
-                .lowercase()
-                .replace(Regex("\\s+"), " ")
-                .trim()
-            phrases.any { value.contains(it.lowercase()) }
+        val exactTexts = nodes.flatMap { node ->
+            listOf(node.text.toString().trim(), node.desc.toString().trim())
+        }.filter { it.isNotEmpty() }.toSet()
+
+        // Every text in at least one complete group must match exactly.
+        val matched = requiredTextGroups.any { group ->
+            group.all { required -> required in exactTexts }
         }
 
         if (!matched) {
