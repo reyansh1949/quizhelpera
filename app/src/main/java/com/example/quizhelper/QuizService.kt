@@ -79,6 +79,11 @@ class QuizService : AccessibilityService() {
     private var recentAppTapDeadline = 0L
     private var lastFirstAppRetryAt = 0L
 
+    // HOME_TEXT_REPEAT_PATCH
+    private var homeTextRepeatCount = 0
+    private var homeTextLastTap = 0L
+    private var homeTextScenario = ""
+
     private var backs = 0
     private var wasAd = false
     private var answersRaw = "\u0000"
@@ -630,11 +635,9 @@ class QuizService : AccessibilityService() {
                 lastGoBackLaunch = now
 
                 if (Store.block(this)) {
-                    Logger.add("Block ON: split-screen Double Go Back detected; automatic actions skipped")
-                    return
-                }
-
-                goBackActionPending = true
+                    Logger.add("Block ON: split-screen Double Go Back action skipped; Home text detection continues")
+                } else {
+                    goBackActionPending = true
                 Logger.add("Split Screen: Go Back detected; 3-second delay started")
                 handler.postDelayed({
                     try {
@@ -671,7 +674,8 @@ class QuizService : AccessibilityService() {
                         Logger.add("Delayed split-screen Go Back error: " + e.message)
                     }
                 }, 3000L)
-                return
+                }
+                if (!Store.block(this)) return
             }
         } else {
             splitGoBackHandled = false
@@ -785,6 +789,56 @@ class QuizService : AccessibilityService() {
 
         val nodes = ArrayList<N>()
         collect(root, nodes, 0)
+
+        // HOME_TEXT_REPEAT_PATCH: text-only paired screen detection.
+        val homeScenarios = listOf(
+            listOf("Report a Problem", "Let us know if something isn't working"),
+            listOf("Your Balance", "Manage your earnings"),
+            listOf("Events", "Giveaways"),
+            listOf("Tasks", "My Submissions")
+        )
+
+        val visibleHomeScenario = homeScenarios.firstOrNull { pair ->
+            pair.all { required ->
+                nodes.any { n ->
+                    n.text.trim().equals(required, ignoreCase = true) &&
+                    (
+                        n.cls.endsWith("TextView") ||
+                        (required == "My Submissions" && n.cls.endsWith("Button") && n.clickable)
+                    )
+                }
+            }
+        }?.joinToString("|") ?: ""
+
+        if (visibleHomeScenario.isEmpty()) {
+            homeTextScenario = ""
+            homeTextRepeatCount = 0
+            homeTextLastTap = 0L
+        } else {
+            if (homeTextScenario != visibleHomeScenario) {
+                homeTextScenario = visibleHomeScenario
+                homeTextRepeatCount = 0
+                homeTextLastTap = 0L
+            }
+
+            val homeButton = nodes.firstOrNull {
+                it.cls.endsWith("Button") &&
+                it.text.trim().equals("Home", ignoreCase = true) &&
+                it.clickable
+            }
+
+            if (homeButton != null &&
+                homeTextRepeatCount < 5 &&
+                (homeTextLastTap == 0L || now - homeTextLastTap >= 2000L)
+            ) {
+                if (homeButton.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    homeTextRepeatCount++
+                    homeTextLastTap = now
+                    Logger.add("Home text scenario: tap ${homeTextRepeatCount}/5")
+                }
+            }
+
+        }
 
 
 
