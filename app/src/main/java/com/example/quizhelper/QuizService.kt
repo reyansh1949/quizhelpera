@@ -84,6 +84,7 @@ class QuizService : AccessibilityService() {
     private var homeTextScenario = ""
 
     private var backs = 0
+    private var adBackRunnable: Runnable? = null
     private var wasAd = false
     private var answersRaw = "\u0000"
     private var answers: Map<String, String> = HashMap()
@@ -800,6 +801,7 @@ class QuizService : AccessibilityService() {
 
         if (pkg != PKG && !(pkg == "com.earn.money.online.cash.earning" && isAdClass(lastClass))) {
             wasAd = false
+            stopAdBackSequence()
             // App Link 1 se khule Play Store page par Install detect karo.
             if (pkg == "com.android.vending") {
                 val expectedPackage = Store.pendingInstallPackage(this)
@@ -1072,6 +1074,7 @@ class QuizService : AccessibilityService() {
             if (n.cls.endsWith("Button") && n.text.startsWith("Collect Gem")) {
                 lastClass = ""
                 wasAd = false
+                stopAdBackSequence()
                 if (now - lastCollect >= CGUARD_MS) {
                     lastCollect = now
                     tapXY(n.r.centerX(), n.r.centerY())
@@ -1147,6 +1150,7 @@ class QuizService : AccessibilityService() {
         if (q.isNotEmpty() && opts.isNotEmpty()) {
             lastClass = ""
             wasAd = false
+            stopAdBackSequence()
             answerStep(q, opts, now)
             return
         }
@@ -1157,6 +1161,7 @@ class QuizService : AccessibilityService() {
             adStep(nodes, now, sc, sw, sh)
         } else {
             wasAd = false
+            stopAdBackSequence()
         }
     }
 
@@ -1197,6 +1202,49 @@ class QuizService : AccessibilityService() {
         } finally {
             for (n0 in nodes) n0.r.offset(ox, oy)
         }
+    }
+
+    // AD_BACK_90_SEQUENCE_PATCH
+    private fun stopAdBackSequence() {
+        adBackRunnable?.let { handler.removeCallbacks(it) }
+        adBackRunnable = null
+    }
+
+    private fun startAdBackSequence() {
+        if (adBackRunnable != null) return
+
+        var count = 0
+        val task = object : Runnable {
+            override fun run() {
+                if (!wasAd || !isAdClass(lastClass)) {
+                    adBackRunnable = null
+                    return
+                }
+
+                if (count >= 90) {
+                    adBackRunnable = null
+                    Logger.add("Ad fallback: 90 Back presses completed")
+                    return
+                }
+
+                count++
+                val success = back()
+                Logger.add("Ad fallback Back $count/90: " +
+                    if (success) "pressed" else "failed")
+
+                if (count < 90 && wasAd && isAdClass(lastClass)) {
+                    handler.postDelayed(this, 1000L)
+                } else {
+                    adBackRunnable = null
+                    if (count >= 90) {
+                        Logger.add("Ad fallback: 90 Back presses completed")
+                    }
+                }
+            }
+        }
+
+        adBackRunnable = task
+        handler.post(task)
     }
 
     private fun adStepRun(nodes: List<N>, now: Long, w: Int, h: Int, ox: Int, oy: Int) {
@@ -1241,6 +1289,7 @@ class QuizService : AccessibilityService() {
         }
         val target = label ?: nodes.firstOrNull { lastClass.lowercase().contains("inmobi") && it.cls.endsWith("TextView") && it.text.isEmpty() && it.desc.isEmpty() && it.r.width() in (60 * sc).toInt()..(80 * sc).toInt() && it.r.height() in (60 * sc).toInt()..(80 * sc).toInt() && it.r.left in (30 * sc).toInt()..(60 * sc).toInt() && it.r.top in (90 * sc).toInt()..(140 * sc).toInt() } ?: corner ?: nodes.firstOrNull { it.desc.trim().lowercase() == "back" && it.r.width() >= 30 * sc && it.r.width() <= 300 * sc && it.r.height() >= 30 * sc && it.r.height() <= 300 * sc && it.r.left >= 0 && it.r.right <= w && it.r.top >= 0 && it.r.bottom <= h }
         if (target != null) {
+            stopAdBackSequence()
             if (!isAdClass(lastClass)) return
             tapXY(target.r.centerX() + ox, target.r.centerY() + oy)
             lastAdTry = now
@@ -1252,6 +1301,7 @@ class QuizService : AccessibilityService() {
             }
         } else {
             Logger.add("ad: Close/Skip button nahi mila ($adTries)")
+            startAdBackSequence()
             if (!debugSaved) {
                 debugSaved = true
                 saveDebug(nodes)
