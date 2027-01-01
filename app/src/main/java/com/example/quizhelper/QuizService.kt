@@ -524,8 +524,7 @@ class QuizService : AccessibilityService() {
         if (switchExitPopup && quizGameWindowFocused) {
             if (!switchExitBackHandled) {
                 switchExitBackHandled = true
-                Logger.add("Switch/Exit exact bounds; Quiz game focused; Back pressed")
-                back()
+                Logger.add("Switch/Exit exact bounds; Quiz game focused; no Back action")
             }
         } else {
             switchExitBackHandled = false
