@@ -106,6 +106,18 @@ class MainActivity : Activity() {
         splitScreenSwitch.setPadding(0, dp(12), 0, dp(12))
         col.addView(splitScreenSwitch)
 
+        val multiWindowSwitch = Switch(this)
+        multiWindowSwitch.isChecked = Store.multiWindow(this)
+        multiWindowSwitch.text =
+            "Multi-Window — ${if (multiWindowSwitch.isChecked) "ON" else "OFF"}"
+        multiWindowSwitch.setOnCheckedChangeListener { _, on ->
+            Store.setMultiWindow(this, on)
+            multiWindowSwitch.text =
+                "Multi-Window — ${if (on) "ON" else "OFF"}"
+        }
+        multiWindowSwitch.setPadding(0, dp(12), 0, dp(12))
+        col.addView(multiWindowSwitch)
+
         val blockSwitch = Switch(this)
         blockSwitch.isChecked = Store.block(this)
         blockSwitch.text = "Block — ${if (blockSwitch.isChecked) "ON" else "OFF"}"

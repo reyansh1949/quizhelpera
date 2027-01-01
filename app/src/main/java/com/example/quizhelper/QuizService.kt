@@ -88,6 +88,7 @@ class QuizService : AccessibilityService() {
     private var recentAppTapPending = false
     private var recentAppTapDeadline = 0L
     private var lastFirstAppRetryAt = 0L
+    private var multiWindowIndex = 0
 
     // HOME_TEXT_REPEAT_PATCH
     private var homeTextLastTap = 0L
@@ -1048,9 +1049,21 @@ class QuizService : AccessibilityService() {
             splitGoBackHandled = false
         }
 
-        val targetWindow = getWindows().firstOrNull {
-            it.root?.packageName?.toString() == PKG
+        // MULTI_WINDOW_MODE
+        val targetWindows = getWindows()
+            .filter { it.root?.packageName?.toString() == PKG }
+            .sortedBy { it.id }
+
+        val targetWindow = if (
+            Store.multiWindow(this) && targetWindows.size >= 2
+        ) {
+            val selected = targetWindows[multiWindowIndex % targetWindows.size]
+            multiWindowIndex = (multiWindowIndex + 1) % targetWindows.size
+            selected
+        } else {
+            targetWindows.firstOrNull()
         }
+
         val root = targetWindow?.root
             ?: rootInActiveWindow?.takeIf {
                 it.packageName?.toString() != "org.telegram.messenger"

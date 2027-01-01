@@ -182,6 +182,13 @@ object Store {
         p(c).edit().putBoolean("splitScreen", v).apply()
     }
 
+    fun multiWindow(c: Context): Boolean =
+        p(c).getBoolean("multiWindow", false)
+
+    fun setMultiWindow(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("multiWindow", v).apply()
+    }
+
     fun block(c: Context): Boolean =
         p(c).getBoolean("block", false)
 
