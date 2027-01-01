@@ -10,10 +10,13 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -106,6 +109,10 @@ class MainActivity : Activity() {
         splitScreenSwitch.setPadding(0, dp(12), 0, dp(12))
         col.addView(splitScreenSwitch)
 
+        val multiWindowRow = LinearLayout(this)
+        multiWindowRow.orientation = LinearLayout.HORIZONTAL
+        multiWindowRow.gravity = android.view.Gravity.CENTER_VERTICAL
+
         val multiWindowSwitch = Switch(this)
         multiWindowSwitch.isChecked = Store.multiWindow(this)
         multiWindowSwitch.text =
@@ -116,7 +123,48 @@ class MainActivity : Activity() {
                 "Multi-Window — ${if (on) "ON" else "OFF"}"
         }
         multiWindowSwitch.setPadding(0, dp(12), 0, dp(12))
-        col.addView(multiWindowSwitch)
+        multiWindowRow.addView(
+            multiWindowSwitch,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+
+        val windowLabel = TextView(this)
+        windowLabel.text = "Window"
+        windowLabel.setPadding(dp(6), 0, dp(6), 0)
+        multiWindowRow.addView(windowLabel)
+
+        val multiWindowSelector = Spinner(this)
+        val windowOptions = (1..9).map { it.toString() }
+        val windowAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            windowOptions
+        )
+        windowAdapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item
+        )
+        multiWindowSelector.adapter = windowAdapter
+        multiWindowSelector.setSelection(Store.multiWindowWindow(this) - 1)
+        multiWindowSelector.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    Store.setMultiWindowWindow(this@MainActivity, position + 1)
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+
+        multiWindowRow.addView(
+            multiWindowSelector,
+            LinearLayout.LayoutParams(dp(72), dp(48))
+        )
+        multiWindowRow.setPadding(0, dp(8), 0, dp(8))
+        col.addView(multiWindowRow)
 
         val blockSwitch = Switch(this)
         blockSwitch.isChecked = Store.block(this)

@@ -189,6 +189,13 @@ object Store {
         p(c).edit().putBoolean("multiWindow", v).apply()
     }
 
+    fun multiWindowWindow(c: Context): Int =
+        p(c).getInt("multiWindowWindow", 1).coerceIn(1, 9)
+
+    fun setMultiWindowWindow(c: Context, v: Int) {
+        p(c).edit().putInt("multiWindowWindow", v.coerceIn(1, 9)).apply()
+    }
+
     fun block(c: Context): Boolean =
         p(c).getBoolean("block", false)
 

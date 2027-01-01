@@ -88,7 +88,6 @@ class QuizService : AccessibilityService() {
     private var recentAppTapPending = false
     private var recentAppTapDeadline = 0L
     private var lastFirstAppRetryAt = 0L
-    private var multiWindowIndex = 0
 
     // HOME_TEXT_REPEAT_PATCH
     private var homeTextLastTap = 0L
@@ -260,7 +259,9 @@ class QuizService : AccessibilityService() {
     private var referralMissionsBackHandled = false
     private var lastReferralMissionsBackAttempt = 0L
 
-    private fun handleReferralMissionsBack(): Boolean {
+    private fun handleReferralMissionsBack(
+        selectedRoot: AccessibilityNodeInfo? = null
+    ): Boolean {
         val targetPackages = setOf(PKG)
         // Back only when every exact text in a screen group is present.
         val requiredTextGroups = mutableListOf(
@@ -282,21 +283,29 @@ class QuizService : AccessibilityService() {
         val nodes = ArrayList<N>()
         var targetWindowFound = false
 
-        for (window in getWindows()) {
-            val windowRoot = window.root ?: continue
-            val packageId = windowRoot.packageName?.toString() ?: continue
-            if (packageId !in targetPackages) continue
-
-            targetWindowFound = true
-            collect(windowRoot, nodes, 0)
-        }
-
-        if (!targetWindowFound) {
-            val root = rootInActiveWindow
-            val packageId = root?.packageName?.toString() ?: ""
-            if (root != null && packageId in targetPackages) {
+        if (Store.multiWindow(this)) {
+            val root = selectedRoot
+            if (root != null && root.packageName?.toString() == PKG) {
                 targetWindowFound = true
                 collect(root, nodes, 0)
+            }
+        } else {
+            for (window in getWindows()) {
+                val windowRoot = window.root ?: continue
+                val packageId = windowRoot.packageName?.toString() ?: continue
+                if (packageId !in targetPackages) continue
+
+                targetWindowFound = true
+                collect(windowRoot, nodes, 0)
+            }
+
+            if (!targetWindowFound) {
+                val root = rootInActiveWindow
+                val packageId = root?.packageName?.toString() ?: ""
+                if (root != null && packageId in targetPackages) {
+                    targetWindowFound = true
+                    collect(root, nodes, 0)
+                }
             }
         }
 
@@ -661,8 +670,23 @@ class QuizService : AccessibilityService() {
                 Logger.add("multi-window screen dump saved ($total elements, ${accessibleWindows.size} windows)")
             }
         }
+        // Window numbering matches Screen Dump: unfiltered getWindows() order.
+        val multiWindowEnabled = Store.multiWindow(this)
+        val selectedMultiWindowRoot = if (multiWindowEnabled) {
+            val selectedWindow = getWindows().getOrNull(
+                Store.multiWindowWindow(this) - 1
+            )
+            val selectedRoot = selectedWindow?.root
+            selectedRoot?.takeIf {
+                it.packageName?.toString() == PKG
+            }
+        } else {
+            null
+        }
+
         // Referral/Missions detector runs even when Block or automation is ON.
-        if (handleReferralMissionsBack()) return
+        // In Multi-Window mode it only inspects the selected target window.
+        if (handleReferralMissionsBack(selectedMultiWindowRoot)) return
 
         if (!Store.enabled(this)) return
         Update.check(this, 300000L)
@@ -692,14 +716,30 @@ class QuizService : AccessibilityService() {
             "App added to your offers. Complete milestones to earn more!"
         )
 
-        val myOffersAddedEarly = getWindows().any { window ->
-            val windowRoot = window.root ?: return@any false
-            val windowNodes = ArrayList<N>()
-            collect(windowRoot, windowNodes, 0)
-            windowNodes.any { node ->
-                myOffersAddedMessages.any { message ->
-                    node.text.contains(message, ignoreCase = true) ||
-                    node.desc.contains(message, ignoreCase = true)
+        val myOffersAddedEarly = if (multiWindowEnabled) {
+            val selectedRoot = selectedMultiWindowRoot
+            if (selectedRoot == null) {
+                false
+            } else {
+                val windowNodes = ArrayList<N>()
+                collect(selectedRoot, windowNodes, 0)
+                windowNodes.any { node ->
+                    myOffersAddedMessages.any { message ->
+                        node.text.contains(message, ignoreCase = true) ||
+                        node.desc.contains(message, ignoreCase = true)
+                    }
+                }
+            }
+        } else {
+            getWindows().any { window ->
+                val windowRoot = window.root ?: return@any false
+                val windowNodes = ArrayList<N>()
+                collect(windowRoot, windowNodes, 0)
+                windowNodes.any { node ->
+                    myOffersAddedMessages.any { message ->
+                        node.text.contains(message, ignoreCase = true) ||
+                        node.desc.contains(message, ignoreCase = true)
+                    }
                 }
             }
         }
@@ -978,8 +1018,18 @@ class QuizService : AccessibilityService() {
         if (Store.splitScreen(this)) {
             val accessibleWindows = getWindows()
 
-            val goBackPackages = accessibleWindows.mapNotNull { window ->
-                val windowRoot = window.root ?: return@mapNotNull null
+            val selectedWindowIndex = Store.multiWindowWindow(this) - 1
+
+            val goBackPackages = accessibleWindows.mapIndexedNotNull { windowIndex, window ->
+                val windowRoot = window.root ?: return@mapIndexedNotNull null
+                val windowPackage = windowRoot.packageName?.toString() ?: return@mapIndexedNotNull null
+
+                // Multi-Window ON: only the selected target-app window is eligible.
+                if (multiWindowEnabled &&
+                    windowPackage == PKG &&
+                    windowIndex != selectedWindowIndex
+                ) return@mapIndexedNotNull null
+
                 val windowNodes = ArrayList<N>()
                 collect(windowRoot, windowNodes, 0)
 
@@ -988,14 +1038,18 @@ class QuizService : AccessibilityService() {
                     it.desc.trim().equals("Go Back", ignoreCase = true)
                 }
 
-                if (hasGoBack) windowRoot.packageName?.toString() else null
+                if (hasGoBack) windowPackage else null
             }.distinct()
+
+            val selectedTargetHasGoBack = !multiWindowEnabled ||
+                (selectedMultiWindowRoot != null && PKG in goBackPackages)
 
             if (goBackPackages.size < 2) {
                 splitGoBackHandled = false
             }
 
-            if (goBackPackages.size >= 2 &&
+            if (selectedTargetHasGoBack &&
+                goBackPackages.size >= 2 &&
                 !splitGoBackHandled &&
                 now - lastGoBackLaunch >= 5000L
             ) {
@@ -1049,26 +1103,20 @@ class QuizService : AccessibilityService() {
             splitGoBackHandled = false
         }
 
-        // MULTI_WINDOW_MODE
-        val targetWindows = getWindows()
-            .filter { it.root?.packageName?.toString() == PKG }
-            .sortedBy { it.id }
-
-        val targetWindow = if (
-            Store.multiWindow(this) && targetWindows.size >= 2
-        ) {
-            val selected = targetWindows[multiWindowIndex % targetWindows.size]
-            multiWindowIndex = (multiWindowIndex + 1) % targetWindows.size
-            selected
+        // Multi-Window ON: exact Screen Dump window only, with no fallback.
+        // Multi-Window OFF: preserve the original single-window behavior.
+        val root = if (multiWindowEnabled) {
+            selectedMultiWindowRoot ?: return
         } else {
-            targetWindows.firstOrNull()
-        }
-
-        val root = targetWindow?.root
-            ?: rootInActiveWindow?.takeIf {
-                it.packageName?.toString() != "org.telegram.messenger"
+            val targetWindow = getWindows().firstOrNull {
+                it.root?.packageName?.toString() == PKG
             }
-            ?: return
+            targetWindow?.root
+                ?: rootInActiveWindow?.takeIf {
+                    it.packageName?.toString() != "org.telegram.messenger"
+                }
+                ?: return
+        }
         val pkg = root.packageName?.toString() ?: ""
 
         // Calculate coordinates relative to the target app window.
