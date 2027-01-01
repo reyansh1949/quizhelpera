@@ -30,6 +30,7 @@ class QuizService : AccessibilityService() {
 
     companion object {
         const val PKG = "com.quiz.earn.money.game"
+        const val CAPTCHA_APP_PKG = "com.earn.money.online.cash.earning"
         const val GUARD_MS = 5000L      // same sawal par dobara tap se pehle
         const val CGUARD_MS = 2000L     // Collect button dobara dabane se pehle
         const val AD_WAIT_MS = 0L    // ad dikhne ke kitni der baad Close try kare
@@ -59,6 +60,15 @@ class QuizService : AccessibilityService() {
     private var lastNumberTap = 0L
     private var lastTap = 0L
     private var lastCollect = 0L
+    private var collectNoAdAt = 0L
+    private var collectNoAdAdSeen = false
+    private var noAdRecentStage = 0
+    private var noAdSwipeCompletedAt = 0L
+    private var noAdSwipeMissingCount = 0
+    private var noAdSwipeRetryCount = 0
+    private var noAdLastSwipeAttemptAt = 0L
+    private var appCardAfterSwipeStage = 0
+    private var appCardAfterSwipeAt = 0L
     private var lastMegaOfferTap = 0L
     private var lastMegaClaimTap = 0L
     private var megaOfferMissingLogged = false
@@ -326,6 +336,260 @@ class QuizService : AccessibilityService() {
         return false
     }
 
+    private fun swipeRecentAppCard(card: Rect): Boolean {
+        val left = card.left.coerceAtLeast(0)
+        val right = card.right.coerceAtMost(resources.displayMetrics.widthPixels)
+        val top = card.top.coerceAtLeast(0)
+        val bottom = card.bottom.coerceAtMost(resources.displayMetrics.heightPixels)
+
+        if (right - left < 300 || bottom - top < 700) return false
+
+        val x = (left + right) / 2f
+        val startY = (bottom - 140).coerceAtLeast(top + 500).toFloat()
+        val endY = (top + 250).coerceAtMost(bottom - 500).toFloat()
+        if (startY <= endY) return false
+
+        val path = Path().apply {
+            moveTo(x, startY)
+            lineTo(x, endY)
+        }
+
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 450L))
+            .build()
+
+        return dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    noAdSwipeCompletedAt = SystemClock.uptimeMillis()
+                    noAdSwipeMissingCount = 0
+                    noAdRecentStage = 2
+                    Logger.add("Recent Apps: target app card swipe completed")
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    noAdSwipeCompletedAt = 0L
+                    noAdRecentStage = 1
+                    Logger.add("Recent Apps: app card swipe cancelled; waiting for retry")
+                }
+            },
+            null
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isHomeLauncherVisible(): Boolean {
+        val homeIntent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+        val homePackage = packageManager.resolveActivity(
+            homeIntent, 0
+        )?.activityInfo?.packageName ?: "com.android.launcher3"
+
+        return getWindows().any {
+            it.root?.packageName?.toString() == homePackage
+        } || rootInActiveWindow?.packageName?.toString() == homePackage
+    }
+
+    private fun handleAppCardAfterSwipe(): Boolean {
+        when (appCardAfterSwipeStage) {
+            0 -> return false
+
+            // Wait for Home after the Recent Apps card has disappeared.
+            1 -> {
+                if (!isHomeLauncherVisible()) return true
+
+                if (tapXY(143, 292)) {
+                    appCardAfterSwipeStage = 2
+                    Logger.add("App Card flow: Home (143,292) tapped for Captcha Earn")
+                } else {
+                    Logger.add("App Card flow: Captcha Earn Home tap dispatch failed")
+                }
+                return true
+            }
+
+            // Wait until Captcha Earn is actually foreground.
+            2 -> {
+                val foreground = rootInActiveWindow
+                    ?.packageName?.toString() ?: ""
+                if (foreground != CAPTCHA_APP_PKG) return true
+
+                val w = resources.displayMetrics.widthPixels.toFloat()
+                val h = resources.displayMetrics.heightPixels.toFloat()
+
+                val gesture = GestureDescription.Builder()
+                    .addStroke(
+                        GestureDescription.StrokeDescription(
+                            Path().apply {
+                                moveTo(w * 0.20f, h * 0.84f)
+                                lineTo(w * 0.20f, h * 0.16f)
+                            }, 0L, 420L
+                        )
+                    )
+                    .addStroke(
+                        GestureDescription.StrokeDescription(
+                            Path().apply {
+                                moveTo(w * 0.50f, h * 0.84f)
+                                lineTo(w * 0.50f, h * 0.16f)
+                            }, 0L, 420L
+                        )
+                    )
+                    .addStroke(
+                        GestureDescription.StrokeDescription(
+                            Path().apply {
+                                moveTo(w * 0.80f, h * 0.84f)
+                                lineTo(w * 0.80f, h * 0.16f)
+                            }, 0L, 420L
+                        )
+                    )
+                    .build()
+
+                // Stage 3 means the gesture is in flight; don't dispatch duplicates.
+                appCardAfterSwipeStage = 3
+                val dispatched = dispatchGesture(
+                    gesture,
+                    object : GestureResultCallback() {
+                        override fun onCompleted(
+                            gestureDescription: GestureDescription?
+                        ) {
+                            appCardAfterSwipeAt =
+                                SystemClock.uptimeMillis() + 2000L
+                            appCardAfterSwipeStage = 4
+                            Logger.add("App Card flow: three simultaneous swipes completed; waiting 2 seconds")
+                        }
+
+                        override fun onCancelled(
+                            gestureDescription: GestureDescription?
+                        ) {
+                            appCardAfterSwipeStage = 2
+                            Logger.add("App Card flow: three-swipe gesture cancelled; retrying")
+                        }
+                    },
+                    null
+                )
+
+                if (!dispatched) {
+                    appCardAfterSwipeStage = 2
+                    Logger.add("App Card flow: three-swipe dispatch failed; retrying")
+                } else {
+                    Logger.add("App Card flow: three simultaneous upward swipes dispatched")
+                }
+                return true
+            }
+
+            // Wait 2 seconds after callback, then detect Home Launcher.
+            3 -> return true
+
+            4 -> {
+                if (SystemClock.uptimeMillis() < appCardAfterSwipeAt) return true
+                if (!isHomeLauncherVisible()) return true
+
+                if (tapXY(341, 292)) {
+                    appCardAfterSwipeStage = 5
+                    Logger.add("App Card flow: Home (341,292) tapped for Quiz & Earn")
+                } else {
+                    Logger.add("App Card flow: Quiz & Earn Home tap dispatch failed")
+                }
+                return true
+            }
+
+            // Finish only after Quiz & Earn reaches foreground.
+            5 -> {
+                val foreground = rootInActiveWindow
+                    ?.packageName?.toString() ?: ""
+                if (foreground == PKG) {
+                    Logger.add("App Card flow: Quiz & Earn foreground verified; sequence complete")
+                    appCardAfterSwipeStage = 0
+                    appCardAfterSwipeAt = 0L
+                }
+                return true
+            }
+
+            else -> {
+                appCardAfterSwipeStage = 0
+                appCardAfterSwipeAt = 0L
+                return true
+            }
+        }
+    }
+
+    private fun handleNoAdRecentAppsFlow(): Boolean {
+        if (noAdRecentStage == 0) return false
+        val windows = getWindows()
+        val title = "Ⅱ·Captcha Earn/Ⅱ·Quiz & Earn"
+        var card: Rect? = null
+        for (window in windows) {
+            val root = window.root ?: continue
+            val nodes = ArrayList<N>()
+            collect(root, nodes, 0)
+            val titleNode = nodes.firstOrNull {
+                it.cls.endsWith("TextView") && it.text.trim() == title
+            } ?: continue
+            var ancestor = titleNode.node.parent
+            while (ancestor != null) {
+                val bounds = Rect()
+                ancestor.getBoundsInScreen(bounds)
+                if (ancestor.className?.toString()?.endsWith("FrameLayout") == true &&
+                    bounds.width() >= 500 && bounds.height() >= 1000
+                ) {
+                    card = bounds
+                    break
+                }
+                ancestor = ancestor.parent
+            }
+            if (card != null) break
+        }
+        when (noAdRecentStage) {
+            1 -> {
+                val uptime = SystemClock.uptimeMillis()
+                if (card != null && uptime - noAdLastSwipeAttemptAt >= 1000L) {
+                    noAdLastSwipeAttemptAt = uptime
+                    if (swipeRecentAppCard(card!!)) {
+                        noAdRecentStage = 2
+                        Logger.add("No-ad fallback: exact Recent Apps card swipe dispatched")
+                    } else {
+                        Logger.add("No-ad fallback: Recent Apps card swipe dispatch failed")
+                    }
+                }
+                return true
+            }
+            2 -> {
+                val age = SystemClock.uptimeMillis() - noAdSwipeCompletedAt
+                if (noAdSwipeCompletedAt > 0L && card == null && age >= 700L) {
+                    noAdSwipeMissingCount++
+                    if (noAdSwipeMissingCount >= 2) {
+                        noAdRecentStage = 0
+                        noAdSwipeCompletedAt = 0L
+                        noAdSwipeMissingCount = 0
+                        noAdSwipeRetryCount = 0
+                        if (appCardAfterSwipeStage == 0) {
+                            appCardAfterSwipeStage = 1
+                            appCardAfterSwipeAt = 0L
+                            Logger.add("No-ad fallback: card disappearance confirmed twice; Home-to-app flow started")
+                        }
+                    }
+                } else if (noAdSwipeCompletedAt > 0L && card != null && age >= 1800L) {
+                    noAdSwipeMissingCount = 0
+                    if (noAdSwipeRetryCount < 2) {
+                        noAdSwipeRetryCount++
+                        noAdRecentStage = 1
+                        noAdSwipeCompletedAt = 0L
+                        Logger.add("No-ad fallback: card remains; swipe retry " + noAdSwipeRetryCount + "/2")
+                    } else {
+                        noAdRecentStage = 0
+                        noAdSwipeCompletedAt = 0L
+                        noAdSwipeRetryCount = 0
+                        Logger.add("No-ad fallback: card remained after two retries; stopped")
+                    }
+                } else {
+                    noAdSwipeMissingCount = 0
+                }
+                return true
+            }
+        }
+        return true
+    }
+
     // ---------- main loop ----------
     private fun tick() {
 
@@ -529,6 +793,25 @@ class QuizService : AccessibilityService() {
         } else {
             switchExitBackHandled = false
         }
+
+        // Separate no-ad fallback; existing Switch apps + Exit app logic is unchanged.
+        if (collectNoAdAt > 0L && !collectNoAdAdSeen &&
+            now - collectNoAdAt >= 10000L &&
+            noAdRecentStage == 0 && appCardAfterSwipeStage == 0
+        ) {
+            if (performGlobalAction(GLOBAL_ACTION_RECENTS)) {
+                noAdRecentStage = 1
+                noAdSwipeRetryCount = 0
+                noAdSwipeCompletedAt = 0L
+                noAdSwipeMissingCount = 0
+                Logger.add("Collect Gem: 10 seconds tak ad nahi mila; Recent Apps opened")
+            } else {
+                Logger.add("Collect Gem no-ad fallback: Recent Apps action failed")
+            }
+            collectNoAdAt = 0L
+        }
+        if (handleAppCardAfterSwipe()) return
+        if (handleNoAdRecentAppsFlow()) return
 
         if (goBackActionPending) return
 
@@ -1085,8 +1368,10 @@ class QuizService : AccessibilityService() {
                 stopAdBackSequence()
                 if (now - lastCollect >= CGUARD_MS) {
                     lastCollect = now
+                    collectNoAdAt = now
+                    collectNoAdAdSeen = false
                     tapXY(n.r.centerX(), n.r.centerY())
-                    Logger.add("Collect Gem & Continue dabaya")
+                    Logger.add("Collect Gem & Continue dabaya; 10-second no-ad timer started")
                 }
                 return
             }
@@ -1259,6 +1544,10 @@ class QuizService : AccessibilityService() {
         val sc = Math.min(w, h) / 1080f
         if (!wasAd) {
             wasAd = true
+            if (collectNoAdAt > 0L) {
+                collectNoAdAdSeen = true
+                collectNoAdAt = 0L
+            }
             adSeen = now
             adTries = 0
             lastAdTry = 0L
